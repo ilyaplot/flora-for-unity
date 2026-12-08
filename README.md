@@ -9,6 +9,8 @@
 
 **Highly Optimized vegetation pipeline for Unity 6 URP capable of rendering 1,000,000+ instances at 0.1ms delta.**
 
+> **About this fork.** This is a fork of [Mithzzx/grass-flow](https://github.com/Mithzzx/grass-flow) with additions for dense short grass: per-blade randomness without stripes, cushions with shaded hollows, soft patch edges, colour patches and sun-bleached patches, and a distance detail fade that stops far grass from shimmering. It also fixes grass not being drawn without a density map or with occlusion culling off. Defaults keep the upstream look. Details: [Documentation/Feature_Natural_Look.md](Grass/Documentation/Feature_Natural_Look.md).
+
 > Inspired by the technical direction of *Ghost of Tsushima*, this project leverages **Indirect GPU Instancing**, **Compute Shaders**, **Hierarchical Occlusion Culling**, and **Bezier-based Procedural Deformation** to achieve cinematic visuals with zero CPU overhead.
 
 https://github.com/user-attachments/assets/06014a60-49a3-4cea-8c40-7454d34aba38
@@ -151,6 +153,7 @@ GrassRenderer (MonoBehaviour)
 - Primary scripts: [Assets/Scripts/GrassRenderer.cs](Grass/Assets/Scripts/GrassRenderer.cs), [Assets/Shaders/GrassCompute.compute](Grass/Assets/Shaders/GrassCompute.compute), [Assets/Shaders/GrassShader.shader](Grass/Assets/Shaders/GrassShader.shader)
 - Editor tooling: [Assets/Scripts/Editor/GrassPainterEditor.cs](Grass/Assets/Scripts/Editor/GrassPainterEditor.cs), [Assets/Shaders/GrassDensityOverlay.shader](Grass/Assets/Shaders/GrassDensityOverlay.shader)
 - Documentation hub: [Documentation/Features_Overview.md](Grass/Documentation/Features_Overview.md)
+- Fork additions: [Documentation/Feature_Natural_Look.md](Grass/Documentation/Feature_Natural_Look.md)
 - Deep dives: [Documentation/Feature_GPU_Architecture.md](Grass/Documentation/Feature_GPU_Architecture.md) · [Documentation/Feature_HiZ_Occlusion.md](Grass/Documentation/Feature_HiZ_Occlusion.md) · [Documentation/Feature_LOD_and_Density.md](Grass/Documentation/Feature_LOD_and_Density.md) · [Documentation/Feature_Wind_and_Shading.md](Grass/Documentation/Feature_Wind_and_Shading.md) · [Documentation/Feature_Painting_and_Tools.md](Grass/Documentation/Feature_Painting_and_Tools.md) · [Documentation/Feature_Debugging_and_Troubleshooting.md](Grass/Documentation/Feature_Debugging_and_Troubleshooting.md)
 
 ---

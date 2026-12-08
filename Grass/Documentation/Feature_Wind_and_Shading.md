@@ -22,6 +22,7 @@ Deliver believable motion and lighting on thin geometry without heavy geometry c
 - Wind: _WindGustStrength, _WindFlutterStrength, _WindFrequency, _WindDisableDistance, _WindVelocity.
 - Shape: _BladeHeight, _BladeWidth, _BladeCurvature, _BladeBend, _AngleVariation, _CameraFacing.
 - Lighting: _AmbientOcclusionStrength, _ShadowSoftness, _SpecularStrength, _Translucency, _TranslucencyPower.
+- Natural look (this fork): _CushionTop, _CreviceShade, _NormalUp, _DetailFadeStart, _DetailFadeEnd, _PatchFrequency, _PatchDry, _PatchShade, _BladeLightness, _BleachColor, _BleachAmount, _BleachFrequency, _BleachCover. See Feature_Natural_Look.md.
 
 ## Tuning Tips
 - For calm scenes: lower _WindGustStrength and _WindFlutterStrength; raise windDisableDistance fade.

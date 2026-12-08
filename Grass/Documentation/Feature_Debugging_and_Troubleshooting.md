@@ -12,6 +12,13 @@
   - Depth Texture disabled; enable it or turn off useOcclusionCulling to confirm.
   - Material or compute shader reference missing.
   - densityMap fully black; paint or fill map.
+  - In upstream versions: no densityMap assigned, or useOcclusionCulling off. A kernel that declares an unbound texture is skipped by Unity. This fork binds placeholder textures in both cases.
+
+- Distant grass shimmers or looks like noise
+  - Blades thinner than a pixel alias. Set _DetailFadeStart and _DetailFadeEnd (for example 3 and 12 m) and tint the ground under the grass to the average grass colour. See Feature_Natural_Look.md.
+
+- Grass shows stripes like brush strokes
+  - Fixed in this fork: per-blade random values come from a PCG hash of the blade id, not from a float hash of the position.
 
 - Grass flickers on slopes
   - Increase occlusionBias slightly (0.15–0.25).

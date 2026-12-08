@@ -8,6 +8,7 @@ Purpose: High-level map of the GPU grass system so readers can find the right de
 - Multi-stage culling (density mask, frustum, distance thinning) feeding three LODs.
 - Physically motivated wind using Bezier bending plus translucency and fake normals.
 - Editor-first painting workflow with overlays, mini-map, and undo/redo.
+- Natural look for dense short grass (this fork): stripe-free per-blade randomness, cushions, soft patch edges, colour and sun-bleached patches, distance detail fade against shimmering.
 - Debug UI and safe defaults to keep performance predictable.
 
 ## Where to Go Next
@@ -15,6 +16,7 @@ Purpose: High-level map of the GPU grass system so readers can find the right de
 - HiZ occlusion: Feature_HiZ_Occlusion.md
 - LOD, distance thinning, density masks: Feature_LOD_and_Density.md
 - Wind, lighting, shading: Feature_Wind_and_Shading.md
+- Variation, cushions, distance fade (this fork): Feature_Natural_Look.md
 - Painting tools: Feature_Painting_and_Tools.md
 - Debugging and troubleshooting: Feature_Debugging_and_Troubleshooting.md
 
@@ -41,3 +43,5 @@ Purpose: High-level map of the GPU grass system so readers can find the right de
 - Append buffer: GPU buffer that atomically appends survivors for each LOD.
 - Density mask: Texture-driven inclusion map painted in the editor.
 - Distance thinning: Probabilistic far-field culling with width compensation.
+- Distance detail fade: far blades lose per-blade colour and lighting differences so sub-pixel blades do not shimmer.
+- Macro variation: colour that changes over metres in world space, shared by neighbouring blades.

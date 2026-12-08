@@ -33,6 +33,8 @@ public class GrassRenderer : MonoBehaviour
     [SerializeField] private float heightScale = 0.05f;
     [SerializeField] private float heightFactor = 0.5f;
     [SerializeField, Range(0, 1)] private float angleVariation = 1.0f;
+    // Values > 0 turns height noise into cushions (see _CushionSpread in GrassCompute).
+    [SerializeField, Range(0, 0.5f)] private float cushionSpread = 0f;
     [SerializeField, Range(0, 1)] private float cameraFacing = 0.0f; // How much grass faces the camera
 
     [Header("References")]
@@ -116,6 +118,17 @@ public class GrassRenderer : MonoBehaviour
     public void Refresh()
     {
         needsUpdate = true;
+    }
+
+    // Hollow height share for the in-game tuning panel; the carpet is rebuilt on the next frame.
+    public float CushionFloor
+    {
+        get => heightFactor;
+        set
+        {
+            heightFactor = value;
+            needsUpdate = true;
+        }
     }
 
     private void Start()
@@ -229,6 +242,7 @@ public class GrassRenderer : MonoBehaviour
         computeShader.SetFloat("_ClumpStrength", clumpStrength);
         computeShader.SetFloat("_HeightScale", heightScale);
         computeShader.SetFloat("_HeightFactor", heightFactor);
+        computeShader.SetFloat("_CushionSpread", cushionSpread);
         computeShader.SetFloat("_AngleVariation", angleVariation);
 
         // Terrain Integration
@@ -248,6 +262,8 @@ public class GrassRenderer : MonoBehaviour
         }
         else
         {
+            // A kernel with an unbound texture is not dispatched at all, so bind a placeholder.
+            computeShader.SetTexture(kernelIndex, "_DensityMap", Texture2D.whiteTexture);
             computeShader.SetBool("_UseDensityMap", false);
         }
 
@@ -389,6 +405,11 @@ public class GrassRenderer : MonoBehaviour
         }
 
         computeShader.SetBool("_UseOcclusionCulling", canUseOcclusion);
+        if (!canUseOcclusion)
+        {
+            // Without occlusion CSCull still declares _HiZTexture; unbound, the kernel is skipped and no grass is drawn.
+            computeShader.SetTexture(cullKernelIndex, "_HiZTexture", Texture2D.blackTexture);
+        }
         if (canUseOcclusion)
         {
             computeShader.SetTexture(cullKernelIndex, "_HiZTexture", hizTexture);

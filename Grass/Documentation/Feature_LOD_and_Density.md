@@ -19,6 +19,7 @@ Keep visuals consistent while reducing work: fewer distant blades, smoother LOD 
 - Geometry: lod0Segments, lod1Segments, lod2Segments.
 - Thinning: enableDensityScaling, minDensity, densityFalloffStart, widthCompensation.
 - Masking: densityMap, densityThreshold; assign via Painter or asset.
+- Soft edges (this fork): below full density blades thin out at random and get shorter, so painted patches fade into bare ground. Zero-height blades are skipped in CSCull.
 
 ## Designer Workflow
 - Paint clearings and paths in the density map using the Painter (see Feature_Painting_and_Tools.md).

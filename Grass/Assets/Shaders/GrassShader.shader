@@ -16,6 +16,31 @@ Shader "Custom/GrassShader"
         _BladeHeight ("Blade Height Multiplier", Float) = 1.0
         _BladeBend ("Blade Bend (Natural Curve)", Range(0, 1)) = 0.3
         _CameraFacing ("Camera Facing Strength", Range(0, 1)) = 0.0
+
+        // Moss cushions. Blades shorter than _CushionTop get darker down to _CreviceShade,
+        // so the hollows between cushions read as shade and the tops as lit surface.
+        [Header(Cushions)]
+        _CushionTop ("Cushion Top Height", Float) = 1.0
+        _CreviceShade ("Crevice Shade", Range(0, 1)) = 1.0
+        // Lean blade normals toward up so a dense carpet shades like one surface instead of flickering per blade.
+        _NormalUp ("Normal Toward Up", Range(0, 1)) = 0.0
+        // Far away a blade is thinner than a pixel, and every difference between neighbouring blades (colour,
+        // lighting, root shade) turns into shimmering noise. Between these distances blades lose those differences
+        // and are lit like the ground under them, so the far carpet reads as one even surface.
+        _DetailFadeStart ("Detail Fade Start (m)", Float) = 1000.0
+        _DetailFadeEnd ("Detail Fade End (m)", Float) = 1001.0
+        // Colour patches a metre or more across. Neighbouring blades share a colour, so the patches never
+        // shimmer, and the far carpet is not one flat colour.
+        _PatchFrequency ("Colour Patches Per Meter", Float) = 0.35
+        _PatchDry ("Dry Patch Strength", Range(0, 1)) = 0.0
+        _PatchShade ("Dark Patch Shade", Range(0, 1)) = 1.0
+        // Each near blade a little lighter or darker than its neighbours; fades with the other blade detail.
+        _BladeLightness ("Per-Blade Lightness Spread", Range(0, 0.5)) = 0.0
+        // Sun-bleached patches: pale straw, strongest at the tips, uneven from blade to blade.
+        _BleachColor ("Bleached Color", Color) = (0.62, 0.58, 0.32, 1)
+        _BleachAmount ("Bleach Strength", Range(0, 1)) = 0.0
+        _BleachFrequency ("Bleached Patches Per Meter", Float) = 0.2
+        _BleachCover ("Bleached Share Of Ground", Range(0, 1)) = 0.3
         
         [Header(Wind)]
         _WindMap ("Wind Noise Texture", 2D) = "white" {}
@@ -118,11 +143,27 @@ Shader "Custom/GrassShader"
             float _ShadowSoftness;
             float _SpecularStrength;
             float _SpecularPower;
+            float _CushionTop;
+            float _CreviceShade;
+            float _NormalUp;
+            float _DetailFadeStart;
+            float _DetailFadeEnd;
+            float _PatchFrequency;
+            float _PatchDry;
+            float _PatchShade;
+            float _BladeLightness;
+            float4 _BleachColor;
+            float _BleachAmount;
+            float _BleachFrequency;
+            float _BleachCover;
         CBUFFER_END
         
         #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
             StructuredBuffer<GrassDataPacked> _GrassDataBuffer;
         #endif
+
+        // Root shade along a blade is saturate(t * 2 + 0.3); its average over the blade height is 0.8775.
+        #define AVERAGE_BLADE_AO 0.8775
 
         // Helper Functions
         float easeOut(float t, float power)
@@ -142,12 +183,42 @@ Shader "Custom/GrassShader"
             );
         }
         
-        // Simple hash for color variation
+        // Colour variation hashed from the exact root position bits. The original float hash gave
+        // neighbouring blades almost the same value, so colour ran in stripes.
+        uint PcgHashColor(uint value)
+        {
+            uint state = value * 747796405u + 2891336453u;
+            uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+            return (word >> 22u) ^ word;
+        }
+
+        // Smooth value noise for colour patches, two octaves turned against each other so edges do not follow axes.
+        float CellValue(int2 cell)
+        {
+            return PcgHashColor(asuint(cell.x) ^ PcgHashColor(asuint(cell.y))) * (1.0 / 4294967295.0);
+        }
+
+        float SmoothNoise(float2 position)
+        {
+            int2 cell = (int2)floor(position);
+            float2 local = frac(position);
+            float2 blend = local * local * (3.0 - 2.0 * local);
+            float bottom = lerp(CellValue(cell), CellValue(cell + int2(1, 0)), blend.x);
+            float top = lerp(CellValue(cell + int2(0, 1)), CellValue(cell + int2(1, 1)), blend.x);
+            return lerp(bottom, top, blend.y);
+        }
+
+        float PatchNoise(float2 worldXZ, float frequency)
+        {
+            const float2x2 turn = float2x2(0.8, -0.6, 0.6, 0.8);
+            float large = SmoothNoise(worldXZ * frequency);
+            float small = SmoothNoise(mul(turn, worldXZ) * frequency * 3.1 + 23.7);
+            return large * 0.7 + small * 0.3;
+        }
+
         float Hash21(float2 p)
         {
-            p = frac(p * float2(123.34, 456.21));
-            p += dot(p, p + 45.32);
-            return frac(p.x * p.y);
+            return PcgHashColor(asuint(p.x) ^ PcgHashColor(asuint(p.y))) * (1.0 / 4294967295.0);
         }
 
         float3 Bezier(float3 p0, float3 p1, float3 p2, float3 p3, float t)
@@ -345,6 +416,8 @@ Shader "Custom/GrassShader"
                 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
                     float4 shadowCoord : TEXCOORD7;
                 #endif
+                float cushion : TEXCOORD8; // Blade height relative to _CushionTop
+                float detailFade : TEXCOORD9; // 0 near, 1 where blades are one even surface
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             
@@ -402,8 +475,12 @@ Shader "Custom/GrassShader"
                 
                 #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
                     output.grassRootWS = grass.position;
+                    output.cushion = saturate(grass.height / max(_CushionTop, 0.0001));
+                    output.detailFade = smoothstep(_DetailFadeStart, _DetailFadeEnd, distance(grass.position, _WorldSpaceCameraPos));
                 #else
                     output.grassRootWS = float3(0, 0, 0);
+                    output.cushion = 1.0;
+                    output.detailFade = 0.0;
                 #endif
                 
                 // Calculate shadow coordinates
@@ -421,6 +498,9 @@ Shader "Custom/GrassShader"
                 float t = input.heightGradient;
                 float widthPercent = input.widthAndAO.x;
                 float ao = lerp(1.0, input.widthAndAO.y, _AmbientOcclusionStrength);
+                // Far blades take the blade's average shade instead of root-dark, tip-light.
+                float fade = input.detailFade;
+                ao = lerp(ao, lerp(1.0, AVERAGE_BLADE_AO, _AmbientOcclusionStrength), fade);
                 
                 // === ADVANCED COLOR CALCULATION ===
                 // 1. Three-point gradient (root -> mid -> tip)
@@ -434,9 +514,13 @@ Shader "Custom/GrassShader"
                     healthyColor = lerp(_MidColor.rgb, _TipColor.rgb, (t - 0.5) * 2.0);
                 }
                 
+                // Far blades take the average colour of a blade (a quarter root, half middle, a quarter tip).
+                half3 averageColor = (_RootColor.rgb + _MidColor.rgb + _MidColor.rgb + _TipColor.rgb) * 0.25;
+                healthyColor = lerp(healthyColor, averageColor, fade);
+
                 // 2. Per-blade color noise (using grass root position)
                 float2 noiseUV = input.grassRootWS.xz * _ColorNoiseScale;
-                float colorNoise = Hash21(noiseUV);
+                float colorNoise = lerp(Hash21(noiseUV), 0.5, fade);
                 
                 // 3. Mix in dry/dead color based on noise and dryness amount
                 float dryMask = saturate(colorNoise * 2.0 - 1.0 + _DryAmount);
@@ -445,6 +529,24 @@ Shader "Custom/GrassShader"
                 // 4. Add subtle hue variation
                 float hueShift = (colorNoise - 0.5) * _ColorNoiseStrength;
                 baseColor = lerp(baseColor, baseColor * float3(1.0 + hueShift, 1.0, 1.0 - hueShift * 0.5), _ColorNoiseStrength);
+
+                // ColorNoise is 0.5 for far blades, so the lightness spread fades with distance.
+                baseColor *= 1.0 + (colorNoise - 0.5) * 2.0 * _BladeLightness;
+
+                // Colour patches: darker green on one side of the noise, dry yellow-olive on the other.
+                float patch = PatchNoise(input.grassRootWS.xz, _PatchFrequency);
+                baseColor *= lerp(_PatchShade, 1.0, smoothstep(0.25, 0.5, patch));
+                baseColor = lerp(baseColor, _DryColor.rgb, smoothstep(0.5, 0.75, patch) * _PatchDry);
+
+                // Sun-bleached patches. The tips fade first; far blades take the average over the blade.
+                float bleachNoise = PatchNoise(input.grassRootWS.xz + 71.3, _BleachFrequency);
+                float bleachEdge = 1.0 - _BleachCover;
+                float bleach = smoothstep(bleachEdge - 0.08, bleachEdge + 0.12, bleachNoise) * _BleachAmount;
+                bleach *= lerp(lerp(0.4, 1.0, t), 0.7, fade) * lerp(0.6, 1.4, colorNoise);
+                baseColor = lerp(baseColor, _BleachColor.rgb, saturate(bleach));
+
+                // Hollows between cushions are in shade.
+                baseColor *= lerp(_CreviceShade, 1.0, input.cushion);
                 
                 // === NORMAL CALCULATION ===
                 float3 blendedNormal = lerp(
@@ -452,7 +554,7 @@ Shader "Custom/GrassShader"
                     input.rotatedNormal2,
                     widthPercent
                 );
-                float3 normalWS = normalize(blendedNormal);
+                float3 normalWS = normalize(lerp(normalize(blendedNormal), float3(0, 1, 0), lerp(_NormalUp, 1.0, fade)));
                 
                 // === SHADOW COORD ===
                 #if defined(REQUIRES_VERTEX_SHADOW_COORD_INTERPOLATOR)
@@ -470,25 +572,27 @@ Shader "Custom/GrassShader"
                 
                 // Shadow attenuation
                 float shadow = mainLight.shadowAttenuation;
-                shadow = lerp(shadow, 1.0, _ShadowSoftness * (1.0 - t)); // Softer shadows at base
+                shadow = lerp(shadow, 1.0, _ShadowSoftness * (1.0 - lerp(t, 1.0, fade))); // Softer shadows at base
                 
                 // Diffuse (wrapped for softer look)
                 float NdotL = dot(normalWS, lightDir);
                 float wrappedDiffuse = saturate(NdotL * 0.5 + 0.5); // Half-Lambert
+                // Far blades are lit like the ground (plain Lambert), so blade and gap look the same.
+                wrappedDiffuse = lerp(wrappedDiffuse, saturate(NdotL), fade);
                 float3 diffuse = baseColor * mainLight.color * wrappedDiffuse * shadow;
                 
                 // === SUBSURFACE SCATTERING / TRANSLUCENCY ===
                 float3 backLightDir = -lightDir + normalWS * 0.3;
                 float VdotBackLight = saturate(dot(viewDir, backLightDir));
                 float sss = pow(VdotBackLight, _TranslucencyPower) * _Translucency;
-                sss *= t;
+                sss *= t * (1.0 - fade);
                 float3 subsurface = sss * mainLight.color * baseColor * shadow;
                 
                 // === SPECULAR ===
                 float3 halfDir = normalize(lightDir + viewDir);
                 float NdotH = saturate(dot(normalWS, halfDir));
                 float spec = pow(NdotH, _SpecularPower) * _SpecularStrength;
-                float3 specular = spec * mainLight.color * shadow * t;
+                float3 specular = spec * mainLight.color * shadow * t * (1.0 - fade);
                 
                 // === AMBIENT ===
                 float3 ambient = SampleSH(normalWS) * baseColor;

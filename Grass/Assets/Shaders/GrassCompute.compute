@@ -59,6 +59,7 @@ float _ClumpScale;      // Scale of the noise for clumping (Frequency)
 float _ClumpStrength;   // How strongly grass is pushed into clumps
 float _HeightScale;     // Scale of the noise for height variation
 float _HeightFactor;    // Minimum height multiplier (0.0 = gaps, 1.0 = uniform)
+float _CushionSpread;   // Half-width of the noise band mapped to full height range; 0 keeps the original mapping
 float _AngleVariation;  // Control the range of random rotation (0.0 = aligned, 1.0 = full random)
 
 // Terrain Integration
@@ -71,6 +72,8 @@ float3 _TerrainPos;
 Texture2D<float4> _DensityMap;
 bool _UseDensityMap;
 float _DensityThreshold;
+// At the very edge of a patch blades are this share of their full height.
+#define EDGE_HEIGHT_FLOOR 0.35
 
 // Occlusion Culling
 bool _UseOcclusionCulling;
@@ -101,6 +104,29 @@ float hash12(float2 p)
     float3 p3 = frac(float3(p.xyx) * .1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return frac((p3.x + p3.y) * p3.z);
+}
+
+// Per-blade randomness from an integer hash of the blade id. hash12 expects points about
+// a unit apart; blades 2.5 cm apart got nearly equal "random" offsets, angles and heights and lined up in rows.
+uint PcgHash(uint value)
+{
+    uint state = value * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+#define BLADE_JITTER_X 0u
+#define BLADE_JITTER_Z 1u
+#define BLADE_HEIGHT 2u
+#define BLADE_FACING 3u
+#define BLADE_WIND_PHASE 4u
+#define BLADE_STIFFNESS 5u
+#define BLADE_KEEP 6u
+#define BLADE_FAR_KEEP 7u
+
+float BladeRandom(uint bladeId, uint channel)
+{
+    return PcgHash(PcgHash(bladeId) + channel) * (1.0 / 4294967295.0);
 }
 
 // Simplex Noise 2D (Standard implementation)
@@ -183,7 +209,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     
     // 2. Random Jitter (Standard)
     float2 seed = basePos;
-    float2 jitter = (float2(hash12(seed), hash12(seed + 123.45)) - 0.5) * cellSize;
+    float2 jitter = (float2(BladeRandom(id.x, BLADE_JITTER_X), BladeRandom(id.x, BLADE_JITTER_Z)) - 0.5) * cellSize;
     
     // 3. Organic Clumping
     // Use exposed parameters for scale and strength
@@ -197,10 +223,15 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     
     // 4. Height Variation
     float densityNoise = fbm(finalPos2D * _HeightScale); 
+    float cushion = densityNoise * 0.5 + 0.5;
+    // Fbm rarely leaves 0.35..0.65, so heights barely vary. Squeezing that band
+    // turns the noise into rounded cushions with hollows between them.
+    if (_CushionSpread > 0.0)
+        cushion = smoothstep(0.5 - _CushionSpread, 0.5 + _CushionSpread, cushion);
     
     // Map noise to _HeightFactor..1.0 range
     // If _HeightFactor is 0.5, height varies between 50% and 100%
-    float heightMultiplier = (densityNoise * 0.5 + 0.5) * (1.0 - _HeightFactor) + _HeightFactor;
+    float heightMultiplier = cushion * (1.0 - _HeightFactor) + _HeightFactor;
     
     // 5. Final Data Assembly
     GrassData grass;
@@ -229,10 +260,17 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             if (_UseDensityMap)
             {
                 float density = _DensityMap.SampleLevel(sampler_HeightMap, uv, 0).r;
-                if (density < _DensityThreshold)
+                // Soft edges. Where density falls, blades thin out at random and get shorter,
+                // so a patch fades into bare ground instead of ending in a wall.
+                float keep = BladeRandom(id.x, BLADE_KEEP);
+                if (density < _DensityThreshold || keep > density)
                 {
                     // Set height to 0 to be culled later
                     heightMultiplier = 0.0;
+                }
+                else
+                {
+                    heightMultiplier *= lerp(EDGE_HEIGHT_FLOOR, 1.0, density);
                 }
             }
         }
@@ -242,22 +280,22 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     
     // Randomize height slightly per blade, but respect the clump height
     // Use basePos for seed to avoid precision issues with large IDs
-    float randomHeight = lerp(_MinHeight, _MaxHeight, hash12(basePos * 1.23 + 45.6));
+    float randomHeight = lerp(_MinHeight, _MaxHeight, BladeRandom(id.x, BLADE_HEIGHT));
     float finalHeight = randomHeight * heightMultiplier;
     
     // Random Rotation (controlled by _AngleVariation)
     // Map hash (0..1) to (-0.5..0.5), then scale by variation and 2PI
     // If _AngleVariation is 1.0, range is -PI to +PI (full circle)
     // If _AngleVariation is 0.0, angle is 0.0 (aligned)
-    float facingAngle = (hash12(basePos + 56.78) - 0.5) * _AngleVariation * 6.28318;
+    float facingAngle = (BladeRandom(id.x, BLADE_FACING) - 0.5) * _AngleVariation * 6.28318;
     float2 facingDir = float2(cos(facingAngle), sin(facingAngle));
     grass.facing = PackHalf2(facingDir);
     
     // Wind Phase
-    float windPhase = finalPos2D.x * 0.1 + finalPos2D.y * 0.1 + hash12(basePos + 78.9) * 0.5;
+    float windPhase = finalPos2D.x * 0.1 + finalPos2D.y * 0.1 + BladeRandom(id.x, BLADE_WIND_PHASE) * 0.5;
     
     // Stiffness - random value between 0.8 and 1.0 for wind resistance variation
-    float stiffness = 0.8 + hash12(basePos + 91.23) * 0.2;
+    float stiffness = 0.8 + BladeRandom(id.x, BLADE_STIFFNESS) * 0.2;
     grass.windStiffness = PackHalf2(float2(windPhase, stiffness));
     
     float widthScale = 1.0;
@@ -280,6 +318,10 @@ void CSCull(uint3 id : SV_DispatchThreadID)
     float height = hw.x;
     float widthScale = hw.y;
 
+    // Blades removed by the density map have zero height; drawing them is wasted work.
+    if (height <= 0.0)
+        return;
+
     // 1. Distance Check (Optimization: Check distance first to skip frustum calculations for far objects)
     float3 diff = pos - _CameraPosition;
     float distSq = dot(diff, diff);
@@ -300,7 +342,7 @@ void CSCull(uint3 id : SV_DispatchThreadID)
             
             // Random check to see if this blade survives
             // Use a stable hash based on ID or position
-            float randomVal = hash12(float2(id.x, id.x * 0.5));
+            float randomVal = BladeRandom(id.x, BLADE_FAR_KEEP);
             
             if (randomVal > density)
             {
