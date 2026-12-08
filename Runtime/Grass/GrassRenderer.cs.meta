@@ -1,0 +1,13 @@
+fileFormatVersion: 2
+guid: 6397ded32036645eda9c89eab8dedc1d
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - computeShader: {fileID: 7200000, guid: 8970e443962894e3d9c3a6024bbaca91, type: 3}
+  - hizComputeShader: {fileID: 7200000, guid: 92fc717596f2249ceb4e201a2dfaeed2, type: 3}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

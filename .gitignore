@@ -1,69 +1,24 @@
-# Unity generated folders
-[Ll]ibrary/
-[Tt]emp/
-[Oo]bj/
-[Bb]uild/
-[Bb]uilds/
-[Ll]ogs/
-[Mm]emoryCaptures/
-[Bb]urstCache/
-[Bb]ee/
-[Bb]uildProfile*/
-[Uu]ser[Ss]ettings/
-[Ss]criptAssemblies/
-[Ss]haderCache/
-[Hh]ardware[ Ss]tats/
-[Hh]otReload/
-[Ll]ibraryCache/
-
-# Platform caches
-[Bb]in/
-[Dd]ebug*/
-[Rr]elease*/
-*.obj
-*.pdb
-
-# IDE/editor
+# IDE and generated project files
+.vs/
 .vscode/
 .idea/
-.vs/
+*.csproj
+*.sln
+*.slnx
 *.user
 *.userprefs
 *.suo
-*.tmp
-*.swp
-*.sln.docstates
+*.pidb
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
 
-# OS junk
+# OS files
 .DS_Store
 Thumbs.db
 
-# Crash and log dumps
-*.pidb
-*.mdb
+# Logs and crash dumps
 *.log
 mono_crash.*.json
-
-# Visual Studio / Rider generated
-*.bak
-*.orig
-
-# Unity auto-generated projects
-*.csproj
-*.unityproj
-*.sln
-*.slnx
-
-# Packaging/output
-[Bb]uild*/
-[Dd]ist*/
-[Oo]ut*/
-
-# Ignore imported third-party caches
-Grass/Packages/~
-
-# Ignore imported assets folder
-Grass/Assets/Imports/
-
-# Local tooling
-*.code-workspace
+sysinfo.txt

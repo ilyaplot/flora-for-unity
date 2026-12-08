@@ -1,0 +1,35 @@
+{
+  "name": "com.ilyaplot.flora",
+  "version": "0.1.0",
+  "displayName": "Flora for Unity",
+  "description": "GPU-driven vegetation for the Universal Render Pipeline. Millions of grass blades are placed, culled and drawn on the GPU, with wind, colour patches, soft patch edges and a distance fade that keeps far grass from shimmering.",
+  "unity": "6000.3",
+  "documentationUrl": "https://github.com/ilyaplot/flora-for-unity/blob/main/Documentation~/Features_Overview.md",
+  "changelogUrl": "https://github.com/ilyaplot/flora-for-unity/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/ilyaplot/flora-for-unity/blob/main/LICENSE.md",
+  "license": "MIT",
+  "keywords": [
+    "grass",
+    "vegetation",
+    "foliage",
+    "wind",
+    "gpu",
+    "compute",
+    "urp"
+  ],
+  "author": {
+    "name": "ilyaplot",
+    "url": "https://github.com/ilyaplot"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ilyaplot/flora-for-unity.git"
+  },
+  "dependencies": {
+    "com.unity.render-pipelines.universal": "17.3.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.terrain": "1.0.0",
+    "com.unity.modules.terrainphysics": "1.0.0"
+  }
+}
