@@ -23,9 +23,6 @@ namespace Flora
         private const float LevelFadeWidth = 0.1f;
         private const float Half = 0.5f;
         private const string RootName = "Cacti";
-        private const string ColumnName = "Column";
-        // Colliders follow a bent stem in straight pieces this long, metres: short enough to stay inside an arm's bend.
-        private const float ColliderPiece = 0.6f;
         // A walker that jumps a metre and steps up 0.4 m cannot get its feet above this, metres.
         private const float DefaultSolidUpTo = 2.5f;
 
@@ -51,7 +48,7 @@ namespace Flora
         [SerializeField] private Terrain terrain;
         [Tooltip("Capsules along every column and arm, so walkers cannot pass through.")]
         [SerializeField] private bool colliders = true;
-        [Tooltip("A stem lower than this keeps an invisible capsule above it up to this height over the foot, so a walker cannot jump onto it, metres.")]
+        [Tooltip("The low part of each stem is wrapped in an invisible hull this high over the ground beside it, so a walker cannot jump onto it, metres.")]
         [SerializeField, Min(0f)] private float solidUpTo = DefaultSolidUpTo;
 
         [Header("Drawing")]
@@ -182,34 +179,14 @@ namespace Flora
             return levels;
         }
 
-        private void AddColliders(GameObject cactus, List<CactusStem> stems)
-        {
-            foreach (var stem in stems)
-            {
-                var axis = stem.Axis;
-                var start = 0;
-                while (start < axis.Count - 1)
-                {
-                    var end = start + 1;
-                    while (end < axis.Count - 1 && Vector3.Distance(axis[start], axis[end + 1]) <= ColliderPiece) end++;
-                    AddCapsule(cactus, axis[start], axis[end], stem.Radius);
-                    start = end;
-                }
+        private void AddColliders(GameObject cactus, List<CactusStem> stems) =>
+            meshes.AddRange(CactusColliders.Add(stems, solidUpTo, local => GroundUnder(cactus, local), partName => DetailPart(cactus, partName)));
 
-                var top = axis[axis.Count - 1];
-                if (top.y < solidUpTo) AddCapsule(cactus, top, new Vector3(top.x, solidUpTo, top.z), stem.Radius);
-            }
-        }
-
-        private void AddCapsule(GameObject cactus, Vector3 from, Vector3 to, float radius)
+        /// <returns>The ground under a point of the cactus, metres above its foot; never below the foot.</returns>
+        private float GroundUnder(GameObject cactus, Vector3 local)
         {
-            var body = DetailPart(cactus, ColumnName);
-            body.transform.localPosition = (from + to) * Half;
-            body.transform.localRotation = Quaternion.FromToRotation(Vector3.up, to - from);
-            var capsule = body.AddComponent<CapsuleCollider>();
-            capsule.radius = radius;
-            // A capsule's height counts its round ends, so the pieces overlap by a radius at each joint.
-            capsule.height = Vector3.Distance(from, to) + radius + radius;
+            var world = cactus.transform.TransformPoint(local);
+            return Mathf.Max(0f, HeightAt(new Vector2(world.x, world.z)) - cactus.transform.position.y);
         }
 
         private Rect Area()
