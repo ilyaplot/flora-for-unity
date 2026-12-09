@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0] - 2026-12-08
+
+### Added
+- `FloraWind`: one wind for every Flora plant in the scene, set by direction, strength, gust speed and gust size, read by the shaders from global values. `WindAt` gives the wind at a point.
+- Pushes: `FloraWind.Push` leans plants away from a point, holds them parted for a while and lets them swing back. A spring field on the GPU around the camera keeps the swinging; a push can run out from its centre as a ring.
+- `FloraBushes` and the `Flora/Bush` shader: leafy tufts built in code from `BushShape` (a rosette of long, wavy leaves), scattered in groups by `BushScatterSettings`, culled and drawn on the GPU in four levels of detail out to 300 m. Two-sided leaves lit the way the grass is (wrapped sunlight, soft shadows, sky light, a small uneven highlight, no environment reflection), with light through them, a leaf texture and normal map that repeat along the leaf, a midrib and veins, shadows, depth and depth-normals passes. Every leaf varies in turn, length, lean and lightness; a noise map makes whole places taller or lower; far tufts lose detail so they do not shimmer. Pushes lean whole leaves and make them tremble.
+- `FloraNoise.hlsl`: the colour patch noise, shared by the grass and the tufts so dry patches cover both.
+- `FloraToucher`: plants part under a character's feet, tufts raise `Touched` once per entry, and a hard landing parts everything around and raises `Landed`.
+- Edit mode tests in `Tests/Editor`. Scatter ranges ("from" and "to") work in either order, and a failed rebuild keeps the last good tufts on screen.
+
+### Changed
+- The grass shader takes its wind from `FloraWind`. `_WindMap`, `_WindVelocity` and `_WindFrequency` are removed from `Flora/Grass`; set the gust map, speed and size on `FloraWind`. Gusts now run the way the grass leans; they used to run against it.
+- `Flora/Grass` has `_PushResponse`: how far blades follow pushes.
+
 ## [0.1.0] - 2026-12-08
 
 First release as a Unity package, based on GrassFlow by Mithun Rajan.

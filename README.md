@@ -1,6 +1,8 @@
 # Flora for Unity
 
-GPU grass for the Universal Render Pipeline. A compute shader places hundreds of thousands of blades on a grid, culls them by distance, frustum and occlusion every frame, and sorts the visible ones into three levels of detail drawn with indirect instancing. The grass has wind, colour patches, soft patch edges painted with a density map, and a distance fade that keeps far grass from shimmering.
+GPU vegetation for the Universal Render Pipeline. A compute shader places hundreds of thousands of grass blades on a grid, culls them by distance, frustum and occlusion every frame, and sorts the visible ones into three levels of detail drawn with indirect instancing. The grass has colour patches, soft patch edges painted with a density map, and a distance fade that keeps far grass from shimmering.
+
+Leafy tufts are built in code from a few numbers and scattered in groups, also culled and drawn on the GPU. One shared wind moves every plant, and local pushes part them where a character walks or something heavy lands.
 
 Requires Unity 6000.3 or later, URP 17.3, and a graphics API with compute shaders (Direct3D 11 or 12, Vulkan, Metal).
 
@@ -9,27 +11,30 @@ Requires Unity 6000.3 or later, URP 17.3, and a graphics API with compute shader
 In the Package Manager choose Install package from git URL and paste:
 
 ```
-https://github.com/ilyaplot/flora-for-unity.git#v0.1.0
+https://github.com/ilyaplot/flora-for-unity.git#v0.2.0
 ```
 
 Or add the line to `Packages/manifest.json`:
 
 ```json
-"com.ilyaplot.flora": "https://github.com/ilyaplot/flora-for-unity.git#v0.1.0"
+"com.ilyaplot.flora": "https://github.com/ilyaplot/flora-for-unity.git#v0.2.0"
 ```
 
 ## Quick start
 
-1. Create a material with the `Flora/Grass` shader. Set its Wind Noise Texture to `Packages/com.ilyaplot.flora/Runtime/Textures/WindNoise.png`.
-2. Add the `GrassRenderer` component to an empty GameObject and assign the material.
-3. Assign a Terrain if the grass should follow it. Without one, the blades sit at the height of the GameObject.
-4. Assign the camera, or leave the field empty to use `Camera.main`.
+1. Add a `FloraWind` component to any GameObject. It is the scene's one wind; without it nothing moves. It fills in its gust map and push compute shader when you add it in the editor.
+2. Create a material with the `Flora/Grass` shader.
+3. Add the `GrassRenderer` component to an empty GameObject and assign the material.
+4. Assign a Terrain if the grass should follow it. Without one, the blades sit at the height of the GameObject.
+5. Assign the camera, or leave the field empty to use `Camera.main`.
 
 The component fills in its two compute shaders when you add it in the editor. If they are empty, take them from `Runtime/Grass/Shaders/GrassCompute.compute` and `Runtime/Culling/HiZGenerator.compute` in the package.
 
 To paint where grass grows, press Start Painting under Painting Tools in the inspector and paint on the terrain in the Scene view. The map is created on the first press; Save Mask writes it to a PNG asset.
 
 Occlusion culling reads the depth of the previous frame. The component adds its own render pass to the camera, so you do not need a renderer feature or the Depth Texture option in the URP asset.
+
+For leafy tufts add `FloraBushes`, give it a material with the `Flora/Bush` shader and a Terrain, and set the shape and the groups in the inspector. Put `FloraToucher` on a character so plants part under its feet and tufts raise an event when it walks into them. See [Wind, pushes and leafy tufts](Documentation~/Feature_Wind_Pushes_and_Bushes.md).
 
 More detail on each part is in [Documentation~](Documentation~/Features_Overview.md).
 
@@ -44,6 +49,11 @@ var grass = GetComponent<GrassRenderer>();
 grass.DensityMap = myMap;     // rebuilds the grass on the next frame
 grass.CushionFloor = 0.3f;
 Debug.Log(grass.BladeCount);
+
+var wind = FindAnyObjectByType<FloraWind>();
+wind.Push(impactPoint, radius: 4f, strength: 0.5f, holdSeconds: 0.5f, spreadSeconds: 0.3f);
+
+GetComponent<FloraToucher>().Touched += touch => PlayRustle(touch.Position, touch.Velocity.magnitude);
 ```
 
 ## License

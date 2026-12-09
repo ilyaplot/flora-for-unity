@@ -1,0 +1,59 @@
+// One step of the push field: every texel is a damped spring for the plants standing there.
+// xy - how far the plant tops lean, metres; zw - how fast they swing, metres per second.
+#pragma kernel Step
+
+Texture2D<float4> _Previous;
+RWTexture2D<float4> _Next;
+// Two float4 per push: (centre x, centre z, radius, strength), (how far the ring has run 0..1, -, -, -).
+StructuredBuffer<float4> _Pushes;
+int _PushCount;
+int _Resolution;
+// How many texels the square moved since the last step; the swinging moves with the ground under it.
+int2 _Shift;
+// Corner of the square in world x and z, metres per texel.
+float4 _Area;
+float _DeltaTime;
+float _Stiffness;
+float _Damping;
+float _MaxPush;
+
+// Plants right under the centre have no side to lean to; they lean less, and so does the rim of the ring.
+#define CORE_SHARE 0.15
+#define RIM_START 0.6
+#define MIN_DISTANCE 0.0001
+
+float2 RestLean(float2 position)
+{
+    float2 lean = 0;
+    for (int index = 0; index < _PushCount; index++)
+    {
+        float4 shape = _Pushes[index * 2];
+        float reach = _Pushes[index * 2 + 1].x;
+        float2 away = position - shape.xy;
+        float distance = length(away);
+        float radius = shape.z * reach;
+        if (distance >= radius || distance < MIN_DISTANCE) continue;
+        float rim = 1.0 - smoothstep(radius * RIM_START, radius, distance);
+        float core = smoothstep(0.0, shape.z * CORE_SHARE, distance);
+        lean += away / distance * (shape.w * rim * core);
+    }
+
+    float leanLength = length(lean);
+    if (leanLength > _MaxPush) lean *= _MaxPush / leanLength;
+    return lean;
+}
+
+[numthreads(8, 8, 1)]
+void Step(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Resolution || id.y >= (uint)_Resolution) return;
+    int2 source = int2(id.xy) + _Shift;
+    float4 state = 0;
+    if (all(source >= 0) && all(source < _Resolution)) state = _Previous[source];
+    float2 position = _Area.xy + (float2(id.xy) + 0.5) * _Area.z;
+    float2 rest = RestLean(position);
+    // Semi-implicit Euler: stable while the swing is slower than the frame rate, which the component guarantees.
+    float2 velocity = state.zw + (_Stiffness * (rest - state.xy) - _Damping * state.zw) * _DeltaTime;
+    float2 lean = state.xy + velocity * _DeltaTime;
+    _Next[id.xy] = float4(lean, velocity);
+}

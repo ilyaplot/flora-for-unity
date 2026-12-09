@@ -1,0 +1,58 @@
+// Picks the tufts the camera can see and sorts them by tuft variant and detail level, so each pair is one draw.
+#pragma kernel Clear
+#pragma kernel Cull
+
+#include "BushInstance.hlsl"
+
+StructuredBuffer<BushInstance> _Instances;
+// Where each variant's tufts start in _Instances; tufts are sorted by variant.
+StructuredBuffer<uint> _VariantStarts;
+// Visible tuft numbers: one block per detail level, inside it one slice per variant.
+RWStructuredBuffer<uint> _Visible;
+// Five numbers per draw (variant * level count + level); the second is how many tufts to draw.
+RWBuffer<uint> _Args;
+
+float4 _Planes[6];
+float3 _CameraPosition;
+// x, y, z - where detail levels 0, 1 and 2 end; w - nothing is drawn further.
+float4 _Distances;
+// Extra radius kept around the view, so shadows of tufts just outside it do not vanish.
+float _ShadowMargin;
+// x - tuft reach at scale 1, y - height of its middle at scale 1.
+float2 _Bounds;
+uint _InstanceCount;
+uint _LevelCount;
+uint _DrawCount;
+
+#define ARGS_PER_DRAW 5
+#define INSTANCE_COUNT_ARG 1
+#define PLANE_COUNT 6
+
+[numthreads(64, 1, 1)]
+void Clear(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _DrawCount) return;
+    _Args[id.x * ARGS_PER_DRAW + INSTANCE_COUNT_ARG] = 0;
+}
+
+[numthreads(64, 1, 1)]
+void Cull(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _InstanceCount) return;
+    BushInstance tuft = _Instances[id.x];
+    float distance = length(tuft.position - _CameraPosition);
+    if (distance > _Distances.w) return;
+
+    float3 centre = tuft.position + float3(0, _Bounds.y * tuft.scale * tuft.heightScale, 0);
+    float radius = _Bounds.x * tuft.scale * max(1.0, tuft.heightScale) + _ShadowMargin;
+    [unroll]
+    for (int plane = 0; plane < PLANE_COUNT; plane++)
+        if (dot(_Planes[plane].xyz, centre) + _Planes[plane].w < -radius) return;
+
+    uint level = distance < _Distances.x ? 0 : (distance < _Distances.y ? 1 : (distance < _Distances.z ? 2 : 3));
+    level = min(level, _LevelCount - 1);
+    uint draw = tuft.variant * _LevelCount + level;
+    uint slot;
+    InterlockedAdd(_Args[draw * ARGS_PER_DRAW + INSTANCE_COUNT_ARG], 1, slot);
+    _Visible[level * _InstanceCount + _VariantStarts[tuft.variant] + slot] = id.x;
+}

@@ -19,7 +19,7 @@ Deliver believable motion and lighting on thin geometry without heavy geometry c
 
 ## Material Keys (GrassMat.mat)
 - Colors: _RootColor, _MidColor, _TipColor, _DryColor, _DryAmount.
-- Wind: _WindGustStrength, _WindFlutterStrength, _WindFrequency, _WindDisableDistance, _WindVelocity.
+- Wind: _WindGustStrength, _WindFlutterStrength, _WindDisableDistance, _PushResponse. Direction, gust map, gust speed and size come from the scene's FloraWind; see Feature_Wind_Pushes_and_Bushes.md.
 - Shape: _BladeHeight, _BladeWidth, _BladeCurvature, _BladeBend, _AngleVariation, _CameraFacing.
 - Lighting: _AmbientOcclusionStrength, _ShadowSoftness, _SpecularStrength, _Translucency, _TranslucencyPower.
 - Natural look (this fork): _CushionTop, _CreviceShade, _NormalUp, _DetailFadeStart, _DetailFadeEnd, _PatchFrequency, _PatchDry, _PatchShade, _BladeLightness, _BleachColor, _BleachAmount, _BleachFrequency, _BleachCover. See Feature_Natural_Look.md.

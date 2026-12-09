@@ -31,6 +31,9 @@ Purpose: High-level map of the GPU grass system so readers can find the right de
 - Hardware: Compute shader capable (DX11/12, Metal, Vulkan)
 - Scene scale: 200 x 200 m terrain, 1,000,000 blades, 60+ FPS on M2 Pro with HiZ on
 
+## Wind, pushes and leafy tufts
+The shared wind, pushes from footsteps and impacts, the leafy tuft generator and the touch events are in [Feature_Wind_Pushes_and_Bushes.md](Feature_Wind_Pushes_and_Bushes.md).
+
 ## Quick Success Checklist
 - Depth Texture enabled in URP Renderer Data.
 - GrassRenderer attached with compute shaders, material, terrain, and camera assigned.

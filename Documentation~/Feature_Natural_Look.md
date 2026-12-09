@@ -58,7 +58,8 @@ Tuned for short desert grass about 15 cm tall, one blade every 2.5 cm, viewed fr
 | `_PatchFrequency`, `_PatchDry`, `_PatchShade` | 0.31, 0.361, 0.667 |
 | `_BleachColor`, `_BleachAmount`, `_BleachFrequency`, `_BleachCover` | (0.64, 0.6, 0.34), 0.373, 0.408, 0.359 |
 | `_Translucency`, `_SpecularStrength` | 0.15, 0.03 |
-| `_WindGustStrength`, `_WindFlutterStrength`, `_WindFrequency`, `_WindVelocity` | 0.025, 0, 0.052, (0.0345, 0) |
+| `_WindGustStrength`, `_WindFlutterStrength` | 0.025, 0 |
+| FloraWind: Gust Frequency, Gust Speed, Direction Degrees | 0.052, 0.66 m/s, 90 |
 
 The ground under the grass uses a terrain layer tinted to the average grass colour, (0.42, 0.47, 0.12).
 

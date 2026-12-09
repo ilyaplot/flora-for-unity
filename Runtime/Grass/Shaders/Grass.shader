@@ -42,13 +42,15 @@ Shader "Flora/Grass"
         _BleachFrequency ("Bleached Patches Per Meter", Float) = 0.2
         _BleachCover ("Bleached Share Of Ground", Range(0, 1)) = 0.3
         
+        // Direction, gust map, gust speed and size and the overall strength come from the scene's FloraWind.
+        // These say how this grass answers it.
         [Header(Wind)]
-        _WindMap ("Wind Noise Texture", 2D) = "white" {}
-        _WindVelocity ("Wind Velocity (XY direction)", Vector) = (1, 0, 0, 0)
-        _WindFrequency ("Wind Frequency (Tile Size)", Float) = 0.05
-        _WindGustStrength ("Gust Strength", Float) = 1.0
+        _WindGustStrength ("Lean In Gusts (m)", Float) = 1.0
         _WindFlutterStrength ("Flutter Strength", Float) = 0.1
         _WindDisableDistance ("Wind Disable Distance", Float) = 50.0
+        // How far blades follow pushes (a hero walking through, something landing): 1 leans the tips as far as
+        // the push says.
+        _PushResponse ("Push Response", Range(0, 2)) = 1.0
         
         [Header(Normal Rounding)]
         _NormalRotationAngle ("Normal Rotation Angle", Range(0, 0.5)) = 0.3
@@ -75,6 +77,8 @@ Shader "Flora/Grass"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #include "Packages/com.ilyaplot.flora/Runtime/Wind/Shaders/FloraWind.hlsl"
+        #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraNoise.hlsl"
         
         // Data Structures
         struct GrassDataPacked
@@ -114,17 +118,11 @@ Shader "Flora/Grass"
             return d;
         }
         
-        // Variables
-        TEXTURE2D(_WindMap);
-        SAMPLER(sampler_WindMap);
-
         CBUFFER_START(UnityPerMaterial)
             float4 _RootColor;
             float4 _MidColor;
             float4 _TipColor;
             float4 _DryColor;
-            float4 _WindMap_ST;
-            float4 _WindVelocity;
             float _DryAmount;
             float _ColorNoiseScale;
             float _ColorNoiseStrength;
@@ -132,10 +130,10 @@ Shader "Flora/Grass"
             float _BladeHeight;
             float _BladeBend;
             float _CameraFacing;
-            float _WindFrequency;
             float _WindGustStrength;
             float _WindFlutterStrength;
             float _WindDisableDistance;
+            float _PushResponse;
             float _NormalRotationAngle;
             float _Translucency;
             float _TranslucencyPower;
@@ -183,43 +181,6 @@ Shader "Flora/Grass"
             );
         }
         
-        // Colour variation hashed from the exact root position bits. The original float hash gave
-        // neighbouring blades almost the same value, so colour ran in stripes.
-        uint PcgHashColor(uint value)
-        {
-            uint state = value * 747796405u + 2891336453u;
-            uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-            return (word >> 22u) ^ word;
-        }
-
-        // Smooth value noise for colour patches, two octaves turned against each other so edges do not follow axes.
-        float CellValue(int2 cell)
-        {
-            return PcgHashColor(asuint(cell.x) ^ PcgHashColor(asuint(cell.y))) * (1.0 / 4294967295.0);
-        }
-
-        float SmoothNoise(float2 position)
-        {
-            int2 cell = (int2)floor(position);
-            float2 local = frac(position);
-            float2 blend = local * local * (3.0 - 2.0 * local);
-            float bottom = lerp(CellValue(cell), CellValue(cell + int2(1, 0)), blend.x);
-            float top = lerp(CellValue(cell + int2(0, 1)), CellValue(cell + int2(1, 1)), blend.x);
-            return lerp(bottom, top, blend.y);
-        }
-
-        float PatchNoise(float2 worldXZ, float frequency)
-        {
-            const float2x2 turn = float2x2(0.8, -0.6, 0.6, 0.8);
-            float large = SmoothNoise(worldXZ * frequency);
-            float small = SmoothNoise(mul(turn, worldXZ) * frequency * 3.1 + 23.7);
-            return large * 0.7 + small * 0.3;
-        }
-
-        float Hash21(float2 p)
-        {
-            return PcgHashColor(asuint(p.x) ^ PcgHashColor(asuint(p.y))) * (1.0 / 4294967295.0);
-        }
 
         float3 Bezier(float3 p0, float3 p1, float3 p2, float3 p3, float t)
         {
@@ -254,9 +215,8 @@ Shader "Flora/Grass"
             // Fade out wind over 10 meters before the disable distance
             float windFade = 1.0 - saturate((dist - (_WindDisableDistance - 10.0)) / 10.0);
             
-            // Macro Wind
-            float2 windUV = worldPos.xz * _WindFrequency + _Time.y * _WindVelocity.xy;
-            float windSample = SAMPLE_TEXTURE2D_LOD(_WindMap, sampler_WindMap, windUV, 0).r;
+            // Macro Wind: gusts from the scene's one wind
+            float windSample = FloraGust(worldPos);
             
             // Micro Wind (Flutter)
             float flutter = sin(_Time.y * 15.0 + grass.windPhase * 10.0) * _WindFlutterStrength;
@@ -266,7 +226,8 @@ Shader "Flora/Grass"
             float currentWindImpact = ((windSample * _WindGustStrength) + flutter) * (2.0 - grass.stiffness) * windFade;
             
             // Wind Direction (Object Space)
-            float3 windDirWS = normalize(float3(_WindVelocity.x, 0, _WindVelocity.y));
+            float2 windDirXZ = FloraWindDirection();
+            float3 windDirWS = float3(windDirXZ.x, 0, windDirXZ.y);
             
             // Rotate wind to Object Space
             float2 facing = grass.facing;
@@ -287,6 +248,11 @@ Shader "Flora/Grass"
             windDirOS.x = dot(windDirWS, right);
             windDirOS.y = 0;
             windDirOS.z = dot(windDirWS, forward);
+
+            // Pushes lean the tip away from where the hero walks or something landed, at any distance.
+            float2 pushXZ = FloraPush(worldPos) * _PushResponse;
+            float3 pushWS = float3(pushXZ.x, 0, pushXZ.y);
+            float3 pushOS = float3(dot(pushWS, right), 0, dot(pushWS, forward));
             
             // 3. Bezier Control Points
             float3 leanVector = windDirOS * currentWindImpact;
@@ -307,8 +273,8 @@ Shader "Flora/Grass"
             float3 p1 = float3(0, height * 0.33, 0) + naturalBendDir * bendAmount * 0.1;
             
             // Calculate target positions for p2 and p3 with wind applied
-            float3 p2_target = float3(0, height * 0.66, 0) + leanVector + naturalBendDir * bendAmount * 0.4;
-            float3 p3_target = float3(0, height, 0) + (leanVector * tipBendFactor) + tipFlutterVec + naturalBendDir * bendAmount;
+            float3 p2_target = float3(0, height * 0.66, 0) + leanVector + pushOS * 0.66 + naturalBendDir * bendAmount * 0.4;
+            float3 p3_target = float3(0, height, 0) + (leanVector * tipBendFactor) + pushOS + tipFlutterVec + naturalBendDir * bendAmount;
 
             // Length preservation: Constrain control points to their respective heights
             // This ensures the blade bends (rotates) rather than shearing (stretching)
@@ -520,7 +486,7 @@ Shader "Flora/Grass"
 
                 // 2. Per-blade color noise (using grass root position)
                 float2 noiseUV = input.grassRootWS.xz * _ColorNoiseScale;
-                float colorNoise = lerp(Hash21(noiseUV), 0.5, fade);
+                float colorNoise = lerp(FloraHash21(noiseUV), 0.5, fade);
                 
                 // 3. Mix in dry/dead color based on noise and dryness amount
                 float dryMask = saturate(colorNoise * 2.0 - 1.0 + _DryAmount);
@@ -534,12 +500,12 @@ Shader "Flora/Grass"
                 baseColor *= 1.0 + (colorNoise - 0.5) * 2.0 * _BladeLightness;
 
                 // Colour patches: darker green on one side of the noise, dry yellow-olive on the other.
-                float patch = PatchNoise(input.grassRootWS.xz, _PatchFrequency);
+                float patch = FloraPatchNoise(input.grassRootWS.xz, _PatchFrequency);
                 baseColor *= lerp(_PatchShade, 1.0, smoothstep(0.25, 0.5, patch));
                 baseColor = lerp(baseColor, _DryColor.rgb, smoothstep(0.5, 0.75, patch) * _PatchDry);
 
                 // Sun-bleached patches. The tips fade first; far blades take the average over the blade.
-                float bleachNoise = PatchNoise(input.grassRootWS.xz + 71.3, _BleachFrequency);
+                float bleachNoise = FloraPatchNoise(input.grassRootWS.xz + 71.3, _BleachFrequency);
                 float bleachEdge = 1.0 - _BleachCover;
                 float bleach = smoothstep(bleachEdge - 0.08, bleachEdge + 0.12, bleachNoise) * _BleachAmount;
                 bleach *= lerp(lerp(0.4, 1.0, t), 0.7, fade) * lerp(0.6, 1.4, colorNoise);
