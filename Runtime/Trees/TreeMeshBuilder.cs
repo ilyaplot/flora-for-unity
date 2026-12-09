@@ -52,13 +52,6 @@ namespace Flora
         private const int CurvedLeafStep = 1;
         private const float SmallestLeaf = 0.8f;
         private const float LargestLeaf = 1.2f;
-        // Lumps on the stem: two waves round it at different rates, drifting up it.
-        private const float LumpWavesLow = 3f;
-        private const float LumpWavesHigh = 7f;
-        private const float LumpHighShare = 0.4f;
-        private const float LumpDriftLow = 1.3f;
-        private const float LumpDriftHigh = 2.1f;
-
         private readonly TreeMeshPart bark = new TreeMeshPart();
         private readonly TreeMeshPart leaves = new TreeMeshPart();
 
@@ -93,40 +86,26 @@ namespace Flora
 
         private void AddTube(TreeAxis axis, TreeSkeleton skeleton, TreeShape shape, int sides, float barkTileMetres)
         {
-            var foot = TreeRoots.HasFoot(axis, shape);
-            var collar = TreeCollar.HasCollar(axis);
-            var collarReach = collar ? TreeCollar.ReachOf(axis.Nodes, shape) : 0f;
-            var nodes = foot ? TreeRoots.WithFoot(axis.Nodes, shape) : collar ? TreeCollar.WithCollar(axis.Nodes, collarReach) : axis.Nodes;
+            var nodes = TreeBarkRings.NodesOf(axis, shape);
             sides = TreeRoots.SidesOf(axis, shape, sides);
+            var corners = TreeBarkRings.CornersOf(axis, shape, nodes, sides);
             var first = bark.VertexCount;
-            var side = Vector3.Cross(Direction(nodes, 0), Vector3.forward);
-            if (side.sqrMagnitude < Mathf.Epsilon) side = Vector3.right;
-            side.Normalize();
-            var along = 0f;
             var circumference = 2f * Mathf.PI * nodes[0].Radius;
             var repeats = Mathf.Max(1f, Mathf.Round(circumference / barkTileMetres));
+            var ring = sides + 1;
             for (var index = 0; index < nodes.Count; index++)
             {
                 var node = nodes[index];
-                var heading = Direction(nodes, index);
-                // Carry the side round the bend, so the bark does not twist from ring to ring.
-                side = Vector3.ProjectOnPlane(side, heading).normalized;
-                if (index > 0) along += Vector3.Distance(nodes[index - 1].Position, node.Position);
                 var openness = Mathf.Lerp(BarkOpennessFloor, 1f, skeleton.Openness(node.Position));
-                for (var corner = 0; corner <= sides; corner++)
+                for (var corner = 0; corner < ring; corner++)
                 {
-                    var share = corner / (float)sides;
-                    var outward = Quaternion.AngleAxis(share * FullTurn, heading) * side;
-                    var tangent = Vector3.Cross(heading, outward);
-                    var radius = node.Radius * Lumps(shape, axis, share, along);
-                    if (foot) radius *= TreeRoots.Flare(shape, node.Position.y, share);
-                    if (collar) radius *= TreeCollar.Swell(along, collarReach);
-                    bark.Add(node.Position + outward * radius, outward, new Vector4(tangent.x, tangent.y, tangent.z, 1f),
-                        new Vector2(share * repeats, along / barkTileMetres), Wind(axis, node), Vector2.zero, openness);
+                    var point = corners[index * ring + corner];
+                    var tangent = point.Tangent;
+                    bark.Add(point.Position, point.Outward, new Vector4(tangent.x, tangent.y, tangent.z, 1f),
+                        new Vector2(point.Share * repeats, point.Along / barkTileMetres), Wind(axis, node), Vector2.zero, openness);
                 }
             }
 
-            var ring = sides + 1;
             for (var index = 0; index < nodes.Count - 1; index++)
             for (var corner = 0; corner < sides; corner++)
             {
@@ -232,26 +211,7 @@ namespace Flora
             return point;
         }
 
-        // Lumps and hollows on the bark, so a stem or a limb is not a smooth tube.
-        private static float Lumps(TreeShape shape, TreeAxis axis, float turnShare, float along)
-        {
-            if (shape.barkBumps <= 0f) return 1f;
-            var angle = turnShare * FullTurn * Mathf.Deg2Rad;
-            var phase = axis.LimbPhase * FullTurn * Mathf.Deg2Rad;
-            var low = Mathf.Sin(angle * LumpWavesLow + phase + along * LumpDriftLow);
-            var high = Mathf.Sin(angle * LumpWavesHigh - phase * Half - along * LumpDriftHigh);
-            return 1f + shape.barkBumps * Mathf.Lerp(low, high, LumpHighShare);
-        }
-
         private static Vector4 Wind(TreeAxis axis, TreeNode node) =>
             new Vector4(node.LimbDistance, axis.LimbPhase, node.TwigDistance, axis.TwigPhase);
-
-        private static Vector3 Direction(List<TreeNode> nodes, int index)
-        {
-            var from = nodes[Mathf.Max(index - 1, 0)].Position;
-            var to = nodes[Mathf.Min(index + 1, nodes.Count - 1)].Position;
-            var direction = to - from;
-            return direction.sqrMagnitude > Mathf.Epsilon ? direction.normalized : Vector3.up;
-        }
     }
 }

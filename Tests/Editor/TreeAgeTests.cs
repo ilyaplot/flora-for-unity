@@ -9,6 +9,7 @@ namespace Flora.Tests
     public sealed class TreeAgeTests
     {
         private const float Tolerance = 0.001f;
+        private const int BarkSides = 8;
 
         [Test]
         public void HeightGrowsWithAgeAndIsTheShapesAtItsAge()
@@ -170,6 +171,27 @@ namespace Flora.Tests
         }
 
         [Test]
+        public void DrawBoxHoldsEveryTreeOfAStand()
+        {
+            var shape = new TreeShape();
+            var trees = new[]
+            {
+                new FloraInstance(new Vector3(-40f, 2f, 10f), 0f, 0.7f, 1.1f, 0f, 0),
+                new FloraInstance(new Vector3(35f, -3f, -60f), 1f, 1.3f, 0.9f, 0f, 1),
+            };
+            var box = FloraTrees.DrawBoundsOf(trees, shape, Vector3.zero);
+            foreach (var tree in trees)
+            {
+                var reach = shape.BoundingRadius * tree.Scale * Mathf.Max(1f, tree.HeightScale);
+                Assert.That(box.Contains(tree.Position + new Vector3(reach, 0f, reach) * 0.99f), Is.True);
+                Assert.That(box.Contains(tree.Position - new Vector3(reach, 0f, reach) * 0.99f), Is.True);
+                Assert.That(box.Contains(tree.Position + Vector3.up * shape.height * tree.Scale * tree.HeightScale), Is.True);
+            }
+
+            Assert.That(FloraTrees.DrawBoundsOf(new FloraInstance[0], shape, Vector3.one).center, Is.EqualTo(Vector3.one));
+        }
+
+        [Test]
         public void SeedlingStandsOnFlatGroundAndHasNoCollider()
         {
             var shape = TreeAging.Grow(new TreeShape(), new TreeGrowth(), 1f);
@@ -181,8 +203,8 @@ namespace Flora.Tests
             var colliders = new TreeColliders();
             try
             {
-                colliders.Build(grove.transform, new[] { tree }, new[] { skeleton }, shape);
-                Assert.That(grove.GetComponentsInChildren<CapsuleCollider>(), Is.Empty);
+                colliders.Build(grove.transform, new[] { tree }, new[] { skeleton }, shape, BarkSides);
+                Assert.That(grove.GetComponentsInChildren<Collider>(), Is.Empty);
             }
             finally
             {

@@ -34,7 +34,7 @@ A tree of one kind can be any age, from a seedling to an old giant. `TreeShape` 
 
 Leaves keep their real size at every age; what changes is how many there are.
 
-A stand whose trees each have their own age is laid out once. `TreeStand.ByAge` sends each tree to the nearest of a few age classes and scales it by how much taller or shorter its own age makes it. Each class is one `FloraTrees`, and `FloraTrees.Plant(trees)` stands those trees instead of scattering. A stem thinner than 1 cm gets no collider: a seedling bends out of the way. The ground check lets a low tree keep its branches and leaves 3 % of its height above the ground.
+A stand whose trees each have their own age is laid out once. `TreeStand.ByAge` sends each tree to the nearest of a few age classes and scales it by how much taller or shorter its own age makes it. Each class is one `FloraTrees`, and `FloraTrees.Plant(trees)` stands those trees instead of scattering. A stem up to 4 cm across gets no collider: a seedling or a sapling bends out of the way. The ground check lets a low tree keep its branches and leaves 3 % of its height above the ground.
 
 ## Detail and distance
 
@@ -53,7 +53,7 @@ Culling, detail levels and far pictures are the shared ones in `Runtime/Common` 
 
 ## Solid stems
 
-With `solidStems` on (the default) each stem gets a chain of capsule colliders from the ground to the top of the crown, as thick as the stem at the ground: whoever walks or jumps into a tree stops at the trunk and slides down it, with no ledge to stand on. Branches have no colliders, so walking under the crown is free. Turn it off for a branchy bush.
+With `solidStems` on (the default) a stem's collider follows what you see (`TreeSolidBark`). Up to 2.5 m it is a wall straight up from the widest outline of the foot, root ridges and lumps included: whoever walks up stops at the roots, never sinks into the bark and cannot climb the ridges. Above that it is the bark itself as the nearest detail level draws it. From the top of the stem a capsule as thick as the stem at the ground goes on to the top of the crown, so there is no fork to stand on; a kind with several stems also gets a pole up the middle. Branches have no colliders, so walking under the crown is free. Turn it off for a branchy bush.
 
 ## Light
 

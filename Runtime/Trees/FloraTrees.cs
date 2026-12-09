@@ -239,8 +239,8 @@ namespace Flora
             dirty = false;
             EnsureLaidOut();
             Release();
-            if (solidStems && Application.isPlaying) colliders.Build(transform, trees, skeletons, shape);
-            drawBounds = DrawBounds();
+            if (solidStems && Application.isPlaying) colliders.Build(transform, trees, skeletons, shape, Details[0].BarkSides);
+            drawBounds = DrawBoundsOf(trees, shape, transform.position);
             if (trees.Count == 0 || cullCompute == null || !SystemInfo.supportsComputeShaders) return;
 
             var builder = new TreeMeshBuilder();
@@ -301,12 +301,22 @@ namespace Flora
                 ? terrain.SampleHeight(new Vector3(point.x, 0f, point.y)) + terrain.transform.position.y
                 : transform.position.y;
 
-        private Bounds DrawBounds()
+        /// <summary>
+        /// A box round every tree laid out, scattered or planted. Unity skips a whole draw whose box is out of view, so a
+        /// tree outside it would vanish while it stands on screen.
+        /// </summary>
+        internal static Bounds DrawBoundsOf(IReadOnlyList<FloraInstance> trees, TreeShape shape, Vector3 fallback)
         {
-            var reach = shape.BoundingRadius * scatter.LargestScale;
-            var centre = transform.position + Vector3.up * (shape.height * Half);
-            var size = areaSize + (scatter.groupRadius + reach) * 2f;
-            return new Bounds(centre, new Vector3(size, shape.height * scatter.LargestScale * 2f + reach, size));
+            if (trees.Count == 0) return new Bounds(fallback, Vector3.zero);
+            var bounds = new Bounds(trees[0].Position, Vector3.zero);
+            foreach (var tree in trees)
+            {
+                var reach = shape.BoundingRadius * tree.Scale * Mathf.Max(1f, tree.HeightScale);
+                var middle = tree.Position + Vector3.up * (shape.height * Half * tree.Scale * tree.HeightScale);
+                bounds.Encapsulate(new Bounds(middle, Vector3.one * (reach + reach)));
+            }
+
+            return bounds;
         }
 
         private void Release()
