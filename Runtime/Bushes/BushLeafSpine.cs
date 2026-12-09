@@ -24,6 +24,17 @@ namespace Flora
         private const float OuterJointHeight = 0.9f;
         // How far the blade keeps the stalk's direction before it bends to its tip, share of the way to the tip.
         private const float BladeArch = 0.35f;
+        private const float HalfWay = 0.5f;
+        // A dead leaf hangs from a little way up the base down to the ground and lies on it: its start, middle and tip
+        // this share of the tuft's height above the ground, its middle this share of the way out.
+        private const float DeadStartHeight = 0.07f;
+        private const float DeadControlHeight = 0f;
+        private const float DeadControlReach = 0.3f;
+        private const float DeadTipHeight = 0.012f;
+        // A broken leaf keeps its rise from the base and folds down: its tip lies on the ground at this share of its
+        // reach, this share of the tuft's height above it.
+        private const float BrokenReachShare = 0.8f;
+        private const float BrokenTipHeight = 0.02f;
 
         private readonly Vector3 start;
         private readonly Vector3 control;
@@ -40,6 +51,25 @@ namespace Flora
             this.stalk = stalk;
         }
 
+        public static BushLeafSpine Plan(BushShape shape, LeafPlan leaf, Vector3 outward)
+        {
+            var length = BushLeafLayout.LengthAt(leaf.Openness, leaf.LengthScale);
+            if (leaf.IsBroken) return Plan(shape, outward, leaf.Openness, length).BentDown(shape, outward);
+            if (!leaf.Dead) return Plan(shape, outward, leaf.Openness, length);
+            var reach = shape.spread * length;
+            var start = outward * (shape.spread * BaseRingShare) + Vector3.up * (shape.height * DeadStartHeight);
+            var control = outward * (reach * DeadControlReach) + Vector3.up * (shape.height * DeadControlHeight);
+            var tip = outward * reach + Vector3.up * (shape.height * DeadTipHeight);
+            return new BushLeafSpine(start, control, tip, start, 0f);
+        }
+
+        private BushLeafSpine BentDown(BushShape shape, Vector3 outward)
+        {
+            var reach = new Vector3(tip.x, 0f, tip.z).magnitude;
+            var downTip = outward * (reach * BrokenReachShare) + Vector3.up * (shape.height * BrokenTipHeight);
+            return new BushLeafSpine(start, control, downTip, joint, stalk);
+        }
+
         /// <param name="outward">Level direction the leaf grows in.</param>
         /// <param name="openness">0 - a young leaf standing up in the middle, 1 - an old one spread out at the rim.</param>
         /// <param name="length">The leaf's length against the shape's, with its own variation.</param>
@@ -54,6 +84,8 @@ namespace Flora
             {
                 var control = outward * (reach * Mathf.Lerp(InnerControlReach, OuterControlReach, openness))
                               + Vector3.up * (shape.height * length * Mathf.Lerp(InnerControlHeight, OuterControlHeight, openness));
+                // A straight leaf has its control point halfway along the line from base to tip.
+                control = Vector3.Lerp(control, Vector3.Lerp(start, tip, HalfWay), shape.straightness);
                 return new BushLeafSpine(start, control, tip, start, 0f);
             }
 

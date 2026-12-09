@@ -29,6 +29,15 @@ CBUFFER_START(UnityPerMaterial)
     half4 _StripeYoungColor;
     half4 _PearlColor;
     half4 _PearlEdgeColor;
+    half4 _ThornColor;
+    half4 _DeadLeafColor;
+    half4 _ImprintColor;
+    half _Imprint;
+    half4 _GroundBounceColor;
+    half4 _DustColor;
+    half _GroundBounce;
+    half _Dust;
+    float _DustHeight;
     half _Underside;
     half _Stripes;
     half _StripeWidth;

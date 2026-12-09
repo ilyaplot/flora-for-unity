@@ -34,7 +34,9 @@ by every plant type.
    `FloraTrees`), and far away through the shared far pictures if the type needs them (`FloraTrees`). A type for a
    few dozen large plants may use Unity's own `LODGroup` instead (`FloraCacti`); it moves onto the shared culling
    before anyone scatters hundreds of it.
-4. **Shader** `Flora/<Type>`: the surface only — colour, normal, gloss, translucency — and the vertex motion from the
+4. **Colliders**, if the plants are solid: built from the placed plants under one child object of the component and
+   removed with it (`TreeColliders`, `CactusColliders`, `BushColliders`). Off by default for soft plants.
+5. **Shader** `Flora/<Type>`: the surface only — colour, normal, gloss, translucency — and the vertex motion from the
    shared wind and pushes. It lights the surface with `FloraLightFoliage`, fades detail with `FloraDetailFade` and
    casts shadows with `FloraFoliageDepth.hlsl`.
 
