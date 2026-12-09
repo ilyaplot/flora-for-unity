@@ -44,6 +44,10 @@ by every plant type.
 - **One owner for a shared part at a time.** Changes to `Runtime/Common` are agreed with the package's maintainer
   before they are written, so two people do not generalize the same code two ways.
 - **No third-party scans in the package.** Textures come from the user through the material.
+- **Draw box.** The box a component hands to the indirect draw holds every plant it lays out, scattered or placed by
+  hand: Unity skips the whole draw when the box is out of view, and a plant outside it would vanish on screen.
+- **Solid plants follow what is drawn.** A collider is built from the same rings or cards as the mesh, so a walker
+  stops at what they see and never sinks into it.
 - **Budget.** A plant type with a typical scatter costs at most 10 % of the frame rate of the scene it joins;
   every type is visible out to 300 m and does not flicker in motion.
 - **Code.** Namespace `Flora`; assemblies `Flora` and `Flora.Editor`; tests in `Tests/Editor`. No single-letter
