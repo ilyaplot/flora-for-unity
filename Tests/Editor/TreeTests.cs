@@ -18,6 +18,7 @@ namespace Flora.Tests
             Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { height = 0f }.Validate);
             Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { forkAtTip = 2f }.Validate);
             Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { leafWidth = 0f }.Validate);
+            Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { limbs = -1 }.Validate);
         }
 
         [Test]
@@ -146,6 +147,36 @@ namespace Flora.Tests
             Assert.That(box.width * 0.5f, Is.GreaterThanOrEqualTo(reach - Tolerance));
             Assert.That(box.yMin, Is.LessThanOrEqualTo(Mathf.Min(0f, bounds.min.y)));
             Assert.That(box.yMax, Is.GreaterThanOrEqualTo(bounds.max.y - Tolerance));
+        }
+
+        [Test]
+        public void TuckedCrownKeepsItsTwigsShorter()
+        {
+            float TwigLength(TreeSkeleton skeleton) => skeleton.Axes.Where(axis => axis.Order >= 2)
+                .Sum(axis => Vector3.Distance(axis.Nodes[0].Position, axis.Nodes[axis.Nodes.Count - 1].Position));
+            var loose = new TreeSkeleton(new TreeShape { crownTuck = 0f }, 2u);
+            var tucked = new TreeSkeleton(new TreeShape { crownTuck = 1f }, 2u);
+            Assert.That(TwigLength(tucked), Is.LessThan(TwigLength(loose)));
+        }
+
+        [Test]
+        public void TuckedCrownKeepsItsLimbsInsideANarrowCrown()
+        {
+            float LimbLength(TreeSkeleton skeleton) => skeleton.Axes.Where(axis => axis.Order == 1)
+                .Sum(axis => Vector3.Distance(axis.Nodes[0].Position, axis.Nodes[axis.Nodes.Count - 1].Position));
+            var loose = new TreeSkeleton(new TreeShape { crownWidth = 0.2f, orders = 1, crownTuck = 0f }, 2u);
+            var tucked = new TreeSkeleton(new TreeShape { crownWidth = 0.2f, orders = 1, crownTuck = 1f }, 2u);
+            Assert.That(LimbLength(tucked), Is.LessThan(LimbLength(loose)));
+        }
+
+        [Test]
+        public void StemGrowsItsOwnNumberOfLimbs()
+        {
+            var many = new TreeSkeleton(new TreeShape { children = 3, limbs = 8, orders = 2 }, 2u);
+            Assert.That(many.Axes.Count(axis => axis.Order == 1), Is.EqualTo(8));
+            Assert.That(many.Axes.Count(axis => axis.Order == 2), Is.EqualTo(8 * 3));
+            var same = new TreeSkeleton(new TreeShape { children = 3, limbs = 0, orders = 1 }, 2u);
+            Assert.That(same.Axes.Count(axis => axis.Order == 1), Is.EqualTo(3));
         }
 
         [Test]

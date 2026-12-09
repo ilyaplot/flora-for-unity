@@ -70,6 +70,8 @@ namespace Flora
         private const float LengthJitter = 0.25f;
         private const float AzimuthJitter = 30f;
         private const float MinRadius = 0.006f;
+        // A tucked branch keeps at least this share of its length even where the crown's outline is close.
+        private const float ShortestTucked = 0.1f;
         private const float CrookStep = 0.35f;
         // A child higher up its parent is shorter and stands steeper, so the crown closes at the top.
         private const float HigherChildShorter = 0.45f;
@@ -165,9 +167,10 @@ namespace Flora
         {
             var firstShare = parent.Order == 0 ? Mathf.Clamp01(crownBase / Mathf.Max(parentLength, Mathf.Epsilon)) : shape.childStart;
             var startAzimuth = random.Range(0f, 360f);
-            for (var child = 0; child < shape.children; child++)
+            var count = parent.Order == 0 && shape.limbs > 0 ? shape.limbs : shape.children;
+            for (var child = 0; child < count; child++)
             {
-                var spread = shape.children > 1 ? child / (float)(shape.children - 1) : 1f;
+                var spread = count > 1 ? child / (float)(count - 1) : 1f;
                 var share = Mathf.Lerp(Mathf.Lerp(firstShare, 1f, spread), 1f, shape.forkAtTip);
                 var node = NodeAt(parent, share, out var heading);
                 var azimuth = startAzimuth + GoldenAngle * child + random.Range(-AzimuthJitter, AzimuthJitter);
@@ -188,10 +191,18 @@ namespace Flora
         private float ChildLength(TreeAxis parent, float parentLength, Vector3 start, Vector3 direction, float spread)
         {
             var shorter = 1f - HigherChildShorter * spread * (1f - shape.forkAtTip);
-            if (parent.Order > 0) return parentLength * shape.childLength * shorter;
-            // A limb reaches out towards the crown's surface.
+            if (parent.Order > 0)
+            {
+                // A tucked crown keeps its branches and twigs inside its outline: no rods poking out of the dome.
+                var length = parentLength * shape.childLength * shorter;
+                var inside = Mathf.Max(DistanceToCrown(start, direction), length * ShortestTucked);
+                return Mathf.Lerp(length, Mathf.Min(length, inside), shape.crownTuck);
+            }
+
+            // A limb reaches out towards the crown's surface; a tucked crown's limb never past it.
             var reach = DistanceToCrown(start, direction);
-            return Mathf.Max(reach * shape.childLength * shorter, shape.height * MinLimbReach * shape.childLength);
+            var limb = Mathf.Max(reach * shape.childLength * shorter, shape.height * MinLimbReach * shape.childLength);
+            return Mathf.Lerp(limb, Mathf.Min(limb, Mathf.Max(reach, limb * ShortestTucked)), shape.crownTuck);
         }
 
         private float DistanceToCrown(Vector3 start, Vector3 direction)

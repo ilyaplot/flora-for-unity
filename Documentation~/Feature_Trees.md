@@ -29,10 +29,10 @@ A tree of one kind can be any age, from a seedling to an old giant. `TreeShape` 
 - Height follows a Chapman–Richards curve (`growthRate`, `growthCurve`), and the stem thickens faster than the tree grows taller (`stemThickening`). Past the shape's age the stem keeps thickening.
 - A seedling has one branch order and a few small leaves. A young tree keeps its leader through a narrow crown, with steep branches, smooth bark and no buttresses.
 - A seedling's stem is a few millimetres thick and its leaves are flat, so they show their outline. A sapling branches from right above the ground into a bush of shoots.
-- From about half the shape's age the crown fills in: leaves grow further in along the twigs and get a little larger, and spray cards come in between 0.3 and 0.7 of the shape's age. Twigs and leaves per cluster stay the same, because more of them would cost several times the triangles.
-- An old tree has lower forks, a wider crown, bigger buttresses and rougher bark.
+- Spray cards come in between 0.3 and 0.7 of the shape's age, and with them the crown is tucked (`crownTuck`): branches and twigs keep inside the crown's outline, so no rods poke out of the dome. Until then a crown carries up to three times more single leaves, so a young crown is not bare. Twigs and leaves per cluster of a grown crown stay the kind's, because more of them would cost several times the triangles.
+- An old tree has lower forks, a wider crown with more limbs off the stem (`limbs`; 0 means as many as `children`), bigger buttresses and rougher bark. A crown taller than the kind's carries as many more sprays per cluster as it has more surface, so it is as dense.
 
-Leaves stay about the same size at every age; what changes is how many there are.
+Leaves keep their real size at every age; what changes is how many there are.
 
 A stand whose trees each have their own age is laid out once. `TreeStand.ByAge` sends each tree to the nearest of a few age classes and scales it by how much taller or shorter its own age makes it. Each class is one `FloraTrees`, and `FloraTrees.Plant(trees)` stands those trees instead of scattering. A stem thinner than 1 cm gets no collider: a seedling bends out of the way. The ground check lets a low tree keep its branches and leaves 3 % of its height above the ground.
 

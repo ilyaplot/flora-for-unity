@@ -36,11 +36,11 @@ namespace Flora
         private const float DefaultLeafyShare = 0.45f;
         private const float MinSize = 0.05f;
         private const float MinRadius = 0.001f;
-        private const int MaxSprays = 8;
+        internal const int MaxSprays = 8;
         private static readonly Rect WholeTexture = new Rect(0f, 0f, 1f, 1f);
         private const int MaxStems = 12;
         private const int MaxOrders = 4;
-        private const int MaxChildren = 12;
+        internal const int MaxChildren = 12;
         private const int MaxLeavesPerCluster = 64;
         private const float MaxAngle = 120f;
         private const float MaxLean = 80f;
@@ -78,6 +78,9 @@ namespace Flora
 
         [Tooltip("Children grown by every axis.")]
         [Range(1, MaxChildren)] public int children = DefaultChildren;
+
+        [Tooltip("Limbs off the stem, if not as many as children; 0 grows children limbs.")]
+        [Range(0, MaxChildren)] public int limbs;
 
         [Tooltip("Children only at the axis tip (1) - a fork, as in a Joshua tree; 0 - spread along the whole axis.")]
         [Range(0f, 1f)] public float forkAtTip;
@@ -134,6 +137,8 @@ namespace Flora
         [Range(0f, MaxLeafBend)] public float leafArch;
         [Tooltip("How much a leaf's sides rise into a cup across the midrib, share of its width.")]
         [Range(0f, MaxLeafBend)] public float leafCup;
+        [Tooltip("How strictly branches and twigs keep inside the crown's outline: 0 lets them reach past it, 1 stops them at it.")]
+        [Range(0f, 1f)] public float crownTuck;
         [Tooltip("Cards with a whole spray of leaves on each leaf cluster: they make a crown dense for a few triangles. 0 for none.")]
         [Range(0, MaxSprays)] public int spraysPerCluster;
         [Tooltip("Size of a spray card, metres.")]
@@ -174,6 +179,7 @@ namespace Flora
             Require(stemRadius >= MinRadius, nameof(stemRadius), stemRadius);
             Require(orders >= 1 && orders <= MaxOrders, nameof(orders), orders);
             Require(children >= 1 && children <= MaxChildren, nameof(children), children);
+            Require(limbs >= 0 && limbs <= MaxChildren, nameof(limbs), limbs);
             Require(forkAtTip >= 0f && forkAtTip <= 1f, nameof(forkAtTip), forkAtTip);
             Require(childLength >= MinSize, nameof(childLength), childLength);
             Require(childAngle >= 0f && childAngle <= MaxAngle, nameof(childAngle), childAngle);
@@ -202,6 +208,7 @@ namespace Flora
             Require(litterReach >= 0f, nameof(litterReach), litterReach);
             Require(spraysPerCluster >= 0 && spraysPerCluster <= MaxSprays, nameof(spraysPerCluster), spraysPerCluster);
             Require(spraySize >= MinSize, nameof(spraySize), spraySize);
+            Require(crownTuck >= 0f && crownTuck <= 1f, nameof(crownTuck), crownTuck);
             Require(sprayAtlasColumns >= 1 && sprayAtlasColumns <= MaxAtlasCells, nameof(sprayAtlasColumns), sprayAtlasColumns);
             Require(sprayAtlasRows >= 1 && sprayAtlasRows <= MaxAtlasCells, nameof(sprayAtlasRows), sprayAtlasRows);
         }

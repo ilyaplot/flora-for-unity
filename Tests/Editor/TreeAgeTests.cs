@@ -74,6 +74,34 @@ namespace Flora.Tests
         }
 
         [Test]
+        public void YoungCrownWithoutSpraysCarriesMoreSingleLeavesAndAGrownOneIsTucked()
+        {
+            var adult = new TreeShape { spraysPerCluster = 2, leavesPerCluster = 14 };
+            var growth = new TreeGrowth { shapeAge = 50f };
+            var young = TreeAging.Grow(adult, growth, 15f);
+            var grown = TreeAging.Grow(adult, growth, 50f);
+            Assert.That(young.spraysPerCluster, Is.EqualTo(0));
+            Assert.That(young.leavesPerCluster, Is.GreaterThan(adult.leavesPerCluster));
+            Assert.That(grown.leavesPerCluster, Is.EqualTo(adult.leavesPerCluster));
+            Assert.That(young.crownTuck, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(grown.crownTuck, Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        [Test]
+        public void OldCrownGrowsMoreLimbsAndSpraysButNoMoreTwigsToABranch()
+        {
+            var adult = new TreeShape { spraysPerCluster = 2, children = 5 };
+            var growth = new TreeGrowth { shapeAge = 50f };
+            var grown = TreeAging.Grow(adult, growth, 50f);
+            var old = TreeAging.Grow(adult, growth, 150f);
+            Assert.That(grown.limbs, Is.EqualTo(adult.children));
+            Assert.That(old.limbs, Is.GreaterThan(adult.children));
+            Assert.That(old.children, Is.EqualTo(adult.children));
+            Assert.That(old.spraysPerCluster, Is.GreaterThan(adult.spraysPerCluster));
+            Assert.That(TreeAging.Grow(new TreeShape { spraysPerCluster = 8, children = 12 }, growth, 300f).spraysPerCluster, Is.EqualTo(8));
+        }
+
+        [Test]
         public void AgeFactorsStayBetweenZeroAndOne()
         {
             var growth = new TreeGrowth();
