@@ -95,36 +95,6 @@ namespace Flora.Tests
         }
 
         [Test]
-        public void ScatterKeepsCactiApartOutOfTheClearingAndOnTheGround()
-        {
-            var settings = new CactusScatterSettings { count = 30, spacing = 12f, minHeight = 3f, maxHeight = 8f };
-            var area = new Rect(-50f, -50f, 100f, 100f);
-            var keepAway = new[] { new Vector3(20f, 0f, 20f) };
-            var clearing = new Vector3(0f, 0f, 15f);
-            var plants = CactusScatter.Scatter(area, settings, 9u, spot => spot.x * 0.1f, keepAway, clearing);
-            Assert.That(plants.Count, Is.InRange(1, settings.count));
-            foreach (var plant in plants)
-            {
-                var spot = new Vector2(plant.Position.x, plant.Position.z);
-                Assert.That(area.Contains(spot));
-                Assert.That(spot.magnitude, Is.GreaterThanOrEqualTo(clearing.z));
-                Assert.That(Vector2.Distance(spot, new Vector2(20f, 20f)), Is.GreaterThanOrEqualTo(settings.spacing));
-                Assert.That(plant.Position.y, Is.EqualTo(spot.x * 0.1f).Within(Tolerance));
-                Assert.That(plant.Height, Is.InRange(settings.minHeight, settings.maxHeight));
-                foreach (var other in plants.Where(other => !other.Equals(plant)))
-                    Assert.That(Vector3.Distance(plant.Position, other.Position), Is.GreaterThanOrEqualTo(settings.spacing));
-            }
-        }
-
-        [Test]
-        public void ScatterRejectsHeightsSetTheWrongWayRound()
-        {
-            var settings = new CactusScatterSettings { minHeight = 8f, maxHeight = 3f };
-            Assert.Throws<InvalidOperationException>(() =>
-                CactusScatter.Scatter(new Rect(0f, 0f, 10f, 10f), settings, 1u, _ => 0f, null, Vector3.zero));
-        }
-
-        [Test]
         public void CapsulesFollowEveryStem()
         {
             var shape = new CactusShape { arms = 5, fewestArms = 3, armsFromHeight = 3f, crooked = 0.03f };

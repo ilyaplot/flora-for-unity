@@ -25,6 +25,9 @@ namespace Flora
         private const string RootName = "Cacti";
         // A walker that jumps a metre and steps up 0.4 m cannot get its feet above this, metres.
         private const float DefaultSolidUpTo = 2.5f;
+        private const int DefaultCount = 12;
+        private const float DefaultSpacing = 20f;
+        private const float DefaultSmallest = 0.5f;
 
         // Ribs in the outline near; only the ridges, then a plain column, farther away.
         private static readonly CactusDetail[] Details =
@@ -36,7 +39,11 @@ namespace Flora
         };
 
         [SerializeField] private CactusShape shape = new CactusShape();
-        [SerializeField] private CactusScatterSettings scatter = new CactusScatterSettings();
+        [Tooltip("Cacti stand alone, far apart; sizes are shares of the full-grown shape's height.")]
+        [SerializeField] private FloraScatterSettings scatter = new FloraScatterSettings
+        {
+            alone = true, groupCount = DefaultCount, spacing = DefaultSpacing, minScale = DefaultSmallest, maxScale = 1f
+        };
         [SerializeField] private uint seed = DefaultSeed;
         [Tooltip("Cacti stand inside a square of this size around the object, metres.")]
         [SerializeField, Min(1f)] private float areaSize = DefaultAreaSize;
@@ -59,15 +66,16 @@ namespace Flora
         [SerializeField, Min(0f)] private float mediumDistance = DefaultMediumDistance;
         [SerializeField, Min(0f)] private float coarseDistance = DefaultCoarseDistance;
 
-        private readonly List<CactusPlant> plants = new List<CactusPlant>();
+        private readonly List<FloraInstance> plants = new List<FloraInstance>();
         private readonly List<Mesh> meshes = new List<Mesh>();
         private GameObject root;
         private bool dirty = true;
 
         public CactusShape Shape => shape;
-        public CactusScatterSettings Scatter => scatter;
+        public FloraScatterSettings Scatter => scatter;
 
-        public IReadOnlyList<CactusPlant> Plants
+        /// <summary>The cacti on the ground; each one's <see cref="FloraInstance.Variant"/> is the number it grows from.</summary>
+        public IReadOnlyList<FloraInstance> Plants
         {
             get
             {
@@ -85,7 +93,7 @@ namespace Flora
         public uint Seed { get => seed; set { seed = value; dirty = true; } }
 
         /// <summary>Height of a cactus on the ground, metres.</summary>
-        public float HeightOf(int plant) => Plants[plant].Height;
+        public float HeightOf(int plant) => HeightOf(Plants[plant]);
 
         /// <summary>Lay the cacti out and build them again, for example after the shape or the scatter changed.</summary>
         public void Rebuild() => dirty = true;
@@ -107,7 +115,8 @@ namespace Flora
             var keepAway = new List<Vector3>();
             if (keepAwayFrom != null && keepAwayFrom != this)
                 foreach (var other in keepAwayFrom.Plants) keepAway.Add(other.Position);
-            var laidOut = CactusScatter.Scatter(Area(), scatter, seed, HeightAt, keepAway, clearing);
+            var laidOut = FloraScatter.Scatter(Area(), scatter, FloraScatter.EveryPlantItsOwn, seed, HeightAt,
+                spot => MayStand(spot, keepAway) ? 1f : 0f);
             Release();
             plants.AddRange(laidOut);
             root = new GameObject(RootName) { hideFlags = HideFlags.HideAndDontSave, layer = gameObject.layer };
@@ -117,10 +126,10 @@ namespace Flora
         private void Grow(int index)
         {
             var plant = plants[index];
-            var stems = CactusGrowth.Grow(shape, plant.Height, plant.Seed);
+            var stems = CactusGrowth.Grow(shape, HeightOf(plant), plant.Variant);
             var cactus = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave, layer = gameObject.layer };
             cactus.transform.SetParent(root.transform, false);
-            cactus.transform.SetPositionAndRotation(plant.Position, Quaternion.Euler(0f, plant.YawDegrees, 0f));
+            cactus.transform.SetPositionAndRotation(plant.Position, Quaternion.Euler(0f, plant.Yaw * Mathf.Rad2Deg, 0f));
             var levels = new LOD[Details.Length];
             var bounds = new Bounds();
             for (var level = 0; level < Details.Length; level++)
@@ -200,6 +209,17 @@ namespace Flora
             terrain != null
                 ? terrain.SampleHeight(new Vector3(point.x, 0f, point.y)) + terrain.transform.position.y
                 : transform.position.y;
+
+        private float HeightOf(FloraInstance plant) => plant.Scale * plant.HeightScale * shape.height;
+
+        /// <summary>Outside the clearing and the spacing away from the other kind's cacti.</summary>
+        private bool MayStand(Vector2 spot, List<Vector3> keepAway)
+        {
+            if (Vector2.Distance(spot, new Vector2(clearing.x, clearing.y)) < clearing.z) return false;
+            foreach (var other in keepAway)
+                if (Vector2.Distance(spot, new Vector2(other.x, other.z)) < scatter.spacing) return false;
+            return true;
+        }
 
         private void Release()
         {
