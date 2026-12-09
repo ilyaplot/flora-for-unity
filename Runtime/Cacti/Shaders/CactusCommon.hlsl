@@ -38,6 +38,12 @@ CBUFFER_START(UnityPerMaterial)
     half _FarSelfShadow;
     half _SpecularStrength;
     half _SpecularPower;
+    half4 _DustColor;
+    float _DustHeight;
+    half _DustStrength;
+    half _ContactShade;
+    half4 _ScarColor;
+    half _Scars;
     float _DetailFadeStart;
     float _DetailFadeEnd;
 CBUFFER_END

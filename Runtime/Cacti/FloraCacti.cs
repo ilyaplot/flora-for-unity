@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -6,8 +5,7 @@ using UnityEngine.Rendering;
 namespace Flora
 {
     /// <summary>
-    /// Columnar cacti over an area around this object, laid out by <see cref="BushScatter"/> as lone plants far apart
-    /// (groups of one with a group spacing). Each cactus is built in code from <see cref="Shape"/> at its own height,
+    /// Columnar cacti standing one by one, far apart, over an area around this object. Each cactus is built in code from <see cref="Shape"/> at its own height,
     /// in four details, and drawn by Unity's own <see cref="LODGroup"/> and camera culling. Meant for a few dozen large
     /// plants; hundreds of them want Flora's GPU culling instead. Cacti do not sway or give way: each column from the
     /// ground has a capsule collider, so walkers go around.
@@ -15,47 +13,34 @@ namespace Flora
     [ExecuteAlways]
     public sealed class FloraCacti : MonoBehaviour
     {
-        // Heights are picked through the scatter's variant number: this many steps between the lowest and the highest.
-        private const int HeightSteps = 64;
         private const uint DefaultSeed = 11u;
-        private const uint PlantSeedStep = 7919u;
         private const float DefaultAreaSize = 140f;
-        private const float DefaultMinHeight = 3f;
-        private const float DefaultMaxHeight = 8f;
         private const float DefaultFineDistance = 20f;
         private const float DefaultMediumDistance = 60f;
         private const float DefaultCoarseDistance = 150f;
-        private const float DefaultMaxDistance = 300f;
-        private const float DefaultFadeDistance = 30f;
         private const float DefaultFieldOfView = 60f;
         private const float LevelFadeWidth = 0.1f;
         private const float Half = 0.5f;
-        private const int LoneCount = 12;
-        private const float LoneSpacing = 20f;
-        private const float LoneMinScale = 0.9f;
-        private const float LoneMaxScale = 1.1f;
         private const string RootName = "Cacti";
         private const string ColumnName = "Column";
 
         // Ribs in the outline near; only the ridges, then a plain column, farther away.
         private static readonly CactusDetail[] Details =
         {
-            new CactusDetail(4, 0, 0.12f, 8f, 5),
-            new CactusDetail(2, 0, 0.3f, 15f, 3),
-            new CactusDetail(0, 12, 0.7f, 25f, 2),
-            new CactusDetail(0, 7, 1.5f, 40f, 1)
+            new CactusDetail(6, 0, 0.1f, 6f, 8),
+            new CactusDetail(3, 0, 0.25f, 12f, 4),
+            new CactusDetail(0, 14, 0.6f, 20f, 2),
+            new CactusDetail(0, 8, 1.4f, 35f, 1)
         };
 
         [SerializeField] private CactusShape shape = new CactusShape();
-        [SerializeField] private BushScatterSettings scatter = LoneScatter();
-        [SerializeField, Min(0.1f)] private float minHeight = DefaultMinHeight;
-        [SerializeField, Min(0.1f)] private float maxHeight = DefaultMaxHeight;
+        [SerializeField] private CactusScatterSettings scatter = new CactusScatterSettings();
         [SerializeField] private uint seed = DefaultSeed;
         [Tooltip("Cacti stand inside a square of this size around the object, metres.")]
         [SerializeField, Min(1f)] private float areaSize = DefaultAreaSize;
         [Tooltip("A circle, xz centre and radius, left free of cacti.")]
         [SerializeField] private Vector3 clearing;
-        [Tooltip("Cacti of another kind already standing here; these keep the group spacing from them too.")]
+        [Tooltip("Cacti of another kind already standing here; these keep the spacing from them too.")]
         [SerializeField] private FloraCacti keepAwayFrom;
         [Tooltip("Ground under the cacti; empty puts them at the object's height.")]
         [SerializeField] private Terrain terrain;
@@ -69,20 +54,16 @@ namespace Flora
         [SerializeField, Min(0f)] private float fineDistance = DefaultFineDistance;
         [SerializeField, Min(0f)] private float mediumDistance = DefaultMediumDistance;
         [SerializeField, Min(0f)] private float coarseDistance = DefaultCoarseDistance;
-        [SerializeField, Min(0f)] private float maxDistance = DefaultMaxDistance;
-        [Tooltip("Over this last stretch before the max distance cacti dissolve instead of popping out.")]
-        [SerializeField, Min(0.01f)] private float fadeDistance = DefaultFadeDistance;
 
-        private readonly List<BushInstance> plants = new List<BushInstance>();
-        private readonly List<float> heights = new List<float>();
+        private readonly List<CactusPlant> plants = new List<CactusPlant>();
         private readonly List<Mesh> meshes = new List<Mesh>();
         private GameObject root;
         private bool dirty = true;
 
         public CactusShape Shape => shape;
-        public BushScatterSettings Scatter => scatter;
+        public CactusScatterSettings Scatter => scatter;
 
-        public IReadOnlyList<BushInstance> Plants
+        public IReadOnlyList<CactusPlant> Plants
         {
             get
             {
@@ -98,25 +79,12 @@ namespace Flora
         public Vector3 Clearing { get => clearing; set { clearing = value; dirty = true; } }
         public FloraCacti KeepAwayFrom { get => keepAwayFrom; set { keepAwayFrom = value; dirty = true; } }
         public uint Seed { get => seed; set { seed = value; dirty = true; } }
-        public float MinHeight { get => minHeight; set { minHeight = value; dirty = true; } }
-        public float MaxHeight { get => maxHeight; set { maxHeight = value; dirty = true; } }
 
         /// <summary>Height of a cactus on the ground, metres.</summary>
-        public float HeightOf(int plant)
-        {
-            EnsureBuilt();
-            return heights[plant];
-        }
+        public float HeightOf(int plant) => Plants[plant].Height;
 
         /// <summary>Lay the cacti out and build them again, for example after the shape or the scatter changed.</summary>
         public void Rebuild() => dirty = true;
-
-        /// <summary>Lone plants far apart, each a little bigger or smaller.</summary>
-        public static BushScatterSettings LoneScatter() => new BushScatterSettings
-        {
-            groupCount = LoneCount, minTufts = 1, maxTufts = 1, groupRadius = 0f, groupSpacing = LoneSpacing,
-            minScale = LoneMinScale, maxScale = LoneMaxScale, heightVariation = 0f, rimShrink = 0f
-        };
 
         private void OnValidate() => dirty = true;
 
@@ -132,11 +100,10 @@ namespace Flora
             dirty = false;
             // Check and lay out before letting go of the old cacti: a broken setting then leaves the last good ones.
             shape.Validate();
-            if (minHeight > maxHeight) throw new InvalidOperationException("The lowest cactus is set above the highest.");
             var keepAway = new List<Vector3>();
             if (keepAwayFrom != null && keepAwayFrom != this)
                 foreach (var other in keepAwayFrom.Plants) keepAway.Add(other.Position);
-            var laidOut = BushScatter.Scatter(Area(), scatter, HeightSteps, seed, HeightAt, point => ChanceAt(point, keepAway));
+            var laidOut = CactusScatter.Scatter(Area(), scatter, seed, HeightAt, keepAway, clearing);
             Release();
             plants.AddRange(laidOut);
             root = new GameObject(RootName) { hideFlags = HideFlags.HideAndDontSave, layer = gameObject.layer };
@@ -146,13 +113,12 @@ namespace Flora
         private void Grow(int index)
         {
             var plant = plants[index];
-            var height = Mathf.Lerp(minHeight, maxHeight, (float)plant.Variant / (HeightSteps - 1)) * plant.Scale;
-            heights.Add(height);
-            var stems = CactusGrowth.Grow(shape, height, seed + (uint)(index + 1) * PlantSeedStep);
+            var stems = CactusGrowth.Grow(shape, plant.Height, plant.Seed);
             var cactus = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave, layer = gameObject.layer };
             cactus.transform.SetParent(root.transform, false);
-            cactus.transform.SetPositionAndRotation(plant.Position, Quaternion.Euler(0f, plant.Yaw * Mathf.Rad2Deg, 0f));
+            cactus.transform.SetPositionAndRotation(plant.Position, Quaternion.Euler(0f, plant.YawDegrees, 0f));
             var levels = new LOD[Details.Length];
+            var bounds = new Bounds();
             for (var level = 0; level < Details.Length; level++)
             {
                 var builder = new CactusMeshBuilder();
@@ -160,15 +126,18 @@ namespace Flora
                 var mesh = builder.Build($"{name} cactus {index} detail {level}");
                 mesh.hideFlags = HideFlags.HideAndDontSave;
                 meshes.Add(mesh);
+                if (level == 0) bounds = mesh.bounds;
                 levels[level] = new LOD(0f, new Renderer[] { DetailRenderer(cactus, mesh) });
             }
 
             var group = cactus.AddComponent<LODGroup>();
             group.fadeMode = LODFadeMode.CrossFade;
             group.animateCrossFading = false;
-            group.SetLODs(levels);
-            group.RecalculateBounds();
-            group.SetLODs(WithDistances(levels, group.size));
+            // Size from the finest mesh: RecalculateBounds on a cactus built this frame can still see empty renderers.
+            var size = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+            group.localReferencePoint = bounds.center;
+            group.size = size;
+            group.SetLODs(WithDistances(levels, size));
             if (colliders) AddColliders(cactus, stems);
         }
 
@@ -196,16 +165,13 @@ namespace Flora
             var fieldOfView = camera != null ? camera.fieldOfView : DefaultFieldOfView;
             var halfAngle = Mathf.Tan(fieldOfView * Half * Mathf.Deg2Rad);
             float ScreenHeightAt(float distance) => size * Half / (distance * halfAngle) * QualitySettings.lodBias;
-            var ends = new[] { fineDistance, mediumDistance, coarseDistance, maxDistance };
+            // The coarsest level has no end: far away a cactus gets simpler but never vanishes.
+            var ends = new[] { fineDistance, mediumDistance, coarseDistance, 0f };
             for (var level = 0; level < levels.Length; level++)
             {
-                levels[level].screenRelativeTransitionHeight = ScreenHeightAt(ends[level]);
+                levels[level].screenRelativeTransitionHeight = ends[level] > 0f ? ScreenHeightAt(ends[level]) : 0f;
                 levels[level].fadeTransitionWidth = LevelFadeWidth;
             }
-
-            // The farthest level dissolves over the last fade stretch.
-            var last = levels.Length - 1;
-            levels[last].fadeTransitionWidth = Mathf.Clamp01(fadeDistance / Mathf.Max(fadeDistance, maxDistance - coarseDistance));
             return levels;
         }
 
@@ -222,14 +188,6 @@ namespace Flora
                 capsule.radius = stem.Radius;
                 capsule.height = Vector3.Distance(stem.Base, stem.Top);
             }
-        }
-
-        private float ChanceAt(Vector2 point, List<Vector3> keepAway)
-        {
-            if (Vector2.Distance(point, new Vector2(clearing.x, clearing.y)) < clearing.z) return 0f;
-            foreach (var other in keepAway)
-                if (Vector2.Distance(point, new Vector2(other.x, other.z)) < scatter.groupSpacing) return 0f;
-            return 1f;
         }
 
         private Rect Area()
@@ -252,7 +210,6 @@ namespace Flora
                 if (mesh != null) DestroyImmediate(mesh);
             meshes.Clear();
             plants.Clear();
-            heights.Clear();
         }
     }
 }

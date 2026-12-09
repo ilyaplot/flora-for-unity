@@ -28,6 +28,8 @@ namespace Flora
         [Min(0f)] public float columnSpread;
         [Tooltip("At the ground the columns lean out by up to this angle, degrees, then turn up.")]
         [Range(0f, 80f)] public float columnLean;
+        [Tooltip("Stems differ in thickness by up to this share either way.")]
+        [Range(0f, 0.5f)] public float thicknessVariation = 0.15f;
         [Tooltip("A leaning column turns up along an arc of this radius, metres.")]
         [Min(0.1f)] public float columnBend = 1.5f;
         [Tooltip("The shortest column's height, share of the tallest.")]

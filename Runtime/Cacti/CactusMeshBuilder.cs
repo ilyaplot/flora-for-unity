@@ -29,14 +29,14 @@ namespace Flora
     }
 
     /// <summary>
-    /// Builds cactus meshes from their stems, one part per variant and detail level: each stem a tube along its axis, its cross-section pleated into sharp
-    /// ridges and round grooves, its top a low dome. UV: x counts ribs around (the ridge at 0.5), y is metres along
+    /// Builds cactus meshes from their stems, one part per variant and detail level: each stem a tube along its axis, its cross-section pleated into round
+    /// ridges and grooves, its top a low dome. UV: x counts ribs around (the ridge at 0.5), y is metres along
     /// the stem. Colour: r - 1 deep in a groove, g - old bark, b - the stem's random, a - 0 at the base, 1 at the top.
     /// </summary>
     public sealed class CactusMeshBuilder
     {
-        // Ridges sharp, grooves round: the groove depth follows |sin| raised to this power.
-        private const float RibSharpness = 0.6f;
+        // The groove depth follows |sin| raised to this power. Above 1 the ridges and grooves are both round: no sharp edge for the light to catch.
+        private const float RibSharpness = 1.5f;
         private const float MinSine = 0.03f;
         private const int MeanSamples = 64;
         // The top dome is this many radii long, a little flatter than a half ball.

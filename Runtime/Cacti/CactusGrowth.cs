@@ -30,7 +30,7 @@ namespace Flora
             shape.Validate();
             var random = new FloraRandom(seed);
             var grown = Mathf.Clamp01(height / shape.height);
-            var radius = shape.radius * Mathf.Lerp(YoungRadiusShare, 1f, grown);
+            var radius = shape.radius * Mathf.Lerp(YoungRadiusShare, 1f, grown) * Thicker(shape, ref random);
             var bark = shape.bark * height * Mathf.InverseLerp(shape.armsFromHeight, shape.height, height);
             var stems = new List<CactusStem>();
             AddColumns(stems, shape, height, radius, bark, ref random);
@@ -49,11 +49,13 @@ namespace Flora
                 var angle = firstAngle + (column + random.Value() * ArmAngleJitter) * FullTurn / shape.columns;
                 var out2D = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 var foot = single ? Vector3.zero : out2D * (spread * Mathf.Sqrt(random.Value()));
-                var lean = single ? 0f : shape.columnLean * random.Range(MinLeanShare, 1f) * Mathf.Deg2Rad;
+                // A lone column leans anywhere from upright to the full lean; a cluster's columns all lean out.
+                var lean = shape.columnLean * random.Range(single ? 0f : MinLeanShare, 1f) * Mathf.Deg2Rad;
                 var direction = Vector3.up * Mathf.Cos(lean) + out2D * Mathf.Sin(lean);
                 var top = column == 0 ? height : height * random.Range(shape.shortestColumn, 1f);
                 var axis = Walk(foot + Vector3.down * GroundSink, direction, 0f, shape.columnBend, top);
-                stems.Add(new CactusStem(axis, radius, random.Value(), 0f, bark));
+                var columnRadius = single ? radius : radius * Thicker(shape, ref random);
+                stems.Add(new CactusStem(axis, columnRadius, random.Value(), 0f, bark));
             }
         }
 
@@ -70,7 +72,7 @@ namespace Flora
                 var angle = firstAngle + (arm + random.Range(-ArmAngleJitter, ArmAngleJitter)) * FullTurn / count;
                 var out2D = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 var from = height * random.Range(shape.armLowest, shape.armHighest);
-                var start = new Vector3(column.Base.x, from, column.Base.z);
+                var start = AxisAtHeight(column, from);
                 var armRadius = radius * shape.armThickness * random.Range(1f - ArmThicknessJitter, 1f + ArmThicknessJitter);
                 var top = Mathf.Max(height * random.Range(shape.armTopLowest, shape.armTopHighest),
                     from + shape.armBend + armRadius * ArmRoomInRadii);
@@ -78,6 +80,17 @@ namespace Flora
                 var axis = Walk(start, direction, Mathf.Max(0f, shape.armReach - shape.armBend), shape.armBend, top);
                 stems.Add(new CactusStem(axis, armRadius, random.Value(), radius, 0f));
             }
+        }
+
+        private static float Thicker(CactusShape shape, ref FloraRandom random) =>
+            random.Range(1f - shape.thicknessVariation, 1f + shape.thicknessVariation);
+
+        /// <summary>The first point of the stem's axis at or above <paramref name="height"/>: arms grow from a leaning column too.</summary>
+        private static Vector3 AxisAtHeight(CactusStem stem, float height)
+        {
+            foreach (var point in stem.Axis)
+                if (point.y >= height) return point;
+            return stem.Top;
         }
 
         /// <summary>

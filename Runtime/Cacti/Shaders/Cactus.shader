@@ -29,6 +29,13 @@ Shader "Flora/Cactus"
         [Header(Bark)]
         _BarkColor ("Old Bark Colour", Color) = (0.36, 0.3, 0.23, 1)
         _BarkCrackColor ("Bark Crack Colour", Color) = (0.2, 0.16, 0.12, 1)
+        [Header(Ground)]
+        _DustColor ("Dust and sand of the ground", Color) = (0.62, 0.52, 0.4, 1)
+        _DustHeight ("Dust reaches up, m", Float) = 0.7
+        _DustStrength ("Dust strength", Range(0, 1)) = 0.85
+        _ContactShade ("Shade at the ground", Range(0, 1)) = 0.45
+        _ScarColor ("Scars", Color) = (0.42, 0.38, 0.3, 1)
+        _Scars ("Scars cover", Range(0, 1)) = 0.35
         _BarkCracksPerMeter ("Bark Cracks Per Meter", Float) = 9
 
         [Header(Light)]

@@ -16,6 +16,17 @@
 // Bark keeps this share of the spines: old bases lose most of theirs.
 #define CACTUS_BARK_SPINES 0.15
 #define CACTUS_GRAIN_MEAN 0.5
+// Dust lies in ragged tongues up the grooves, not in a level band.
+#define CACTUS_DUST_RAGGED 0.6
+#define CACTUS_DUST_NOISE_PER_METER 2.0
+// The last few centimetres above the sand take the sand's own colour, so stem and ground meet without a seam.
+#define CACTUS_SAND_HEIGHT 0.12
+// Scars: corky blotches a couple of ribs wide and a span tall, healed over old wounds.
+#define CACTUS_SCAR_ACROSS 0.45
+#define CACTUS_SCAR_PER_METER 1.6
+#define CACTUS_SCAR_EDGE 0.08
+#define CACTUS_SCAR_SALT 17.0
+#define CACTUS_CONTACT_HEIGHT 0.5
 
 struct Attributes
 {
@@ -36,8 +47,8 @@ struct Varyings
     float2 skinUv : TEXCOORD3;
     // x - groove, y - bark, z - stem random, w - 0 at the stem's base, 1 at its top.
     half4 stem : TEXCOORD4;
-    // x - this cactus's tint, y - detail fade, 0 near, 1 far.
-    half2 detail : TEXCOORD5;
+    // x - this cactus's tint, y - detail fade, 0 near, 1 far, z - metres above the ground at the cactus's foot.
+    half3 detail : TEXCOORD5;
     half fogFactor : TEXCOORD6;
 };
 
@@ -52,7 +63,7 @@ Varyings LitVertex(Attributes input)
     output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w * GetOddNegativeScale());
     output.skinUv = float2(input.uv.x, input.uv.y / (_AreoleSpacing * _AreolesPerTile));
     output.stem = input.color;
-    output.detail = half2(FloraHash21(foot.xz), FloraDetailFade(foot, _DetailFadeStart, _DetailFadeEnd));
+    output.detail = half3(FloraHash21(foot.xz), FloraDetailFade(foot, _DetailFadeStart, _DetailFadeEnd), positionWS.y - foot.y);
     output.fogFactor = ComputeFogFactor(output.positionCS.z);
     return output;
 }
@@ -71,9 +82,29 @@ half3 SkinAlbedo(Varyings input, half4 skin, out half spines)
     half crack = smoothstep(CACTUS_CRACK_LOW, CACTUS_CRACK_HIGH, FloraSmoothNoise(barkPlace + input.stem.z * _BarkCracksPerMeter));
     albedo = lerp(albedo, lerp(_BarkColor.rgb, _BarkCrackColor.rgb, crack), bark);
 
+    // Healed scars: grey-brown corky blotches.
+    float2 scarPlace = float2(input.skinUv.x * CACTUS_SCAR_ACROSS, input.positionWS.y * CACTUS_SCAR_PER_METER + input.stem.z * CACTUS_SCAR_SALT);
+    half scarLevel = 1.0 - _Scars;
+    half scar = smoothstep(scarLevel, scarLevel + CACTUS_SCAR_EDGE, FloraSmoothNoise(scarPlace));
+    albedo = lerp(albedo, _ScarColor.rgb * (1.0 + (skin.b - CACTUS_GRAIN_MEAN) * _GrainStrength), scar * (1.0 - bark));
+
     spines = skin.r * _Spines * lerp(1.0, CACTUS_BARK_SPINES, bark);
     albedo = lerp(albedo, _FeltColor.rgb, skin.g * _Spines * (1.0 - bark));
-    return lerp(albedo, _SpineColor.rgb, spines);
+    albedo = lerp(albedo, _SpineColor.rgb, spines);
+
+    // Sand and dust thrown up by the wind settle on the lowest part and fill the grooves first.
+    half ragged = FloraSmoothNoise(float2(input.skinUv.x, input.detail.z * CACTUS_DUST_NOISE_PER_METER) + input.stem.z * CACTUS_SCAR_SALT);
+    half reach = _DustHeight * (1.0 + (ragged - CACTUS_GRAIN_MEAN) * CACTUS_DUST_RAGGED) * (1.0 + groove);
+    half dust = (1.0 - smoothstep(0.0, reach, input.detail.z)) * _DustStrength;
+    dust = max(dust, 1.0 - smoothstep(0.0, CACTUS_SAND_HEIGHT, input.detail.z));
+    spines *= 1.0 - dust;
+    return lerp(albedo, _DustColor.rgb, dust);
+}
+
+// Stem and ground hide each other's light near the foot.
+half ContactShade(Varyings input)
+{
+    return lerp(1.0 - _ContactShade, 1.0, smoothstep(0.0, CACTUS_CONTACT_HEIGHT, input.detail.z));
 }
 
 float3 SkinNormal(Varyings input)
@@ -98,7 +129,7 @@ half4 LitFragment(Varyings input) : SV_Target
     surface.positionWS = input.positionWS;
     surface.positionCS = input.positionCS;
     // Deep grooves see less of the sky.
-    surface.skyOpen = lerp(1.0, _GrooveShade, input.stem.x);
+    surface.skyOpen = lerp(1.0, _GrooveShade, input.stem.x) * ContactShade(input);
     surface.fade = input.detail.y;
     // A waxy skin shines a little; bark and spines do not.
     surface.gloss = (1.0 - input.stem.y) * (1.0 - spines);
@@ -114,7 +145,8 @@ half4 LitFragment(Varyings input) : SV_Target
 
     // Spines along the outline catch the sun from behind and glow.
     half3 viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-    half against = pow(saturate(dot(viewDirectionWS, -GetMainLight().direction)), CACTUS_GLOW_POWER);
+    // URP keeps the main light's direction here; the light itself comes from the shared module above.
+    half against = pow(saturate(dot(viewDirectionWS, -_MainLightPosition.xyz)), CACTUS_GLOW_POWER);
     half rim = CACTUS_RIM_BASE + pow(1.0 - saturate(dot(normalize(input.normalWS), viewDirectionWS)), CACTUS_RIM_POWER);
     half3 glow = _SpineColor.rgb * light.sunColor * (spines * against * rim * _SpineGlow * light.sunShadow);
 
