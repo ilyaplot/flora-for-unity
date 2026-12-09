@@ -24,6 +24,7 @@ namespace Flora
         private const float DefaultLeafVariation = 0.35f;
         private const float DefaultStalkWidth = 0.012f;
         private const float MaxStalk = 0.8f;
+        internal const float MaxStalkShare = MaxStalk;
         private const float MinYoungLeafWidth = 0.1f;
         private const float MinSize = 0.05f;
         private const float MinLeafWidth = 0.005f;
@@ -74,6 +75,12 @@ namespace Flora
         [Tooltip("Width of the bare stalk, metres.")]
         [Min(0f)] public float stalkWidth = DefaultStalkWidth;
 
+        [Tooltip("Turn leaves that would pass through each other apart. Off for grass: hundreds of thin blades cross unseen, and the check would take long.")]
+        public bool untangle = true;
+
+        [Tooltip("Flower spikes on long stems above the leaves, as in grasses.")]
+        public BushSpikes spikes = new BushSpikes();
+
         /// <summary>Throws when a number cannot make a tuft, so a typo shows up at once and not as an empty patch.</summary>
         public void Validate()
         {
@@ -91,10 +98,14 @@ namespace Flora
             Require(youngLeafWidth >= MinYoungLeafWidth && youngLeafWidth <= 1f, nameof(youngLeafWidth), youngLeafWidth);
             Require(stalk >= 0f && stalk <= MaxStalk, nameof(stalk), stalk);
             Require(stalkWidth >= 0f, nameof(stalkWidth), stalkWidth);
+            spikes?.Validate();
         }
 
+        /// <summary>True when the tuft has flower spikes above its leaves.</summary>
+        public bool HasSpikes => spikes != null && spikes.count > 0;
+
         /// <summary>How far from the base a tuft of this shape reaches at most, for culling and touch.</summary>
-        public float BoundingRadius => Mathf.Max(height, spread);
+        public float BoundingRadius => Mathf.Max(HasSpikes ? height * Mathf.Max(1f, spikes.height) : height, spread);
 
         private static void Require(bool valid, string name, object value)
         {

@@ -8,7 +8,7 @@ namespace Flora
     /// <summary>How finely one tuft is built: rows along a leaf, vertices across it, and how many leaves are kept.</summary>
     public readonly struct BushDetail
     {
-        public BushDetail(int rows, int columns, int leafStep, float widthBoost)
+        public BushDetail(int rows, int columns, int leafStep, float widthBoost, bool spikes = true)
         {
             if (rows < 2) throw new ArgumentOutOfRangeException(nameof(rows), rows, "A leaf needs at least two rows.");
             if (columns < 2) throw new ArgumentOutOfRangeException(nameof(columns), columns, "A leaf needs at least two columns.");
@@ -17,6 +17,7 @@ namespace Flora
             Columns = columns;
             LeafStep = leafStep;
             WidthBoost = widthBoost;
+            Spikes = spikes;
         }
 
         public int Rows { get; }
@@ -27,6 +28,9 @@ namespace Flora
 
         /// <summary>Leaves are this much wider, so a tuft with fewer leaves covers the same ground from afar.</summary>
         public float WidthBoost { get; }
+
+        /// <summary>Whether a tuft's flower spikes are drawn at this level: far away their thin stems only flicker.</summary>
+        public bool Spikes { get; }
     }
 
     /// <summary>
@@ -35,7 +39,7 @@ namespace Flora
     /// does not change its look when it switches level.
     /// Vertex data the bush shader reads: uv0.x - across the leaf, uv0.y - along the blade, 0 at its base and 1 at its
     /// tip, below 0 on the stalk; uv1.x - along the whole leaf, uv1.y - the leaf's own random number; colour r - the
-    /// same random number, g - how open to the sky, b - how old the leaf is.
+    /// same random number, g - how open to the sky, b - how old the leaf is, a - 1 on a leaf, 0 on a flower spike.
     /// </summary>
     public sealed class BushMeshBuilder
     {
@@ -73,8 +77,13 @@ namespace Flora
             }
 
             indices.Clear();
+            var spikeShape = shape.HasSpikes ? shape.spikes.StemShape(shape) : null;
             for (var index = 0; index < leaves.Length; index += detail.LeafStep)
-                AddLeaf(shape, leaves[index], detail);
+            {
+                var leaf = leaves[index];
+                if (!leaf.IsSpike) AddLeaf(shape, leaf, detail);
+                else if (detail.Spikes) AddLeaf(spikeShape, leaf, detail);
+            }
             submeshes.Add(indices.ToArray());
         }
 
@@ -114,7 +123,7 @@ namespace Flora
                     positions.Add(leafRow.PointAcross(shape, leaf, 2f * across - 1f));
                     leafUvs.Add(new Vector2(across, leafRow.BladeAlong));
                     bendUvs.Add(new Vector2(along, leaf.Random));
-                    colors.Add(new Color(leaf.Random, shade, open, 1f));
+                    colors.Add(new Color(leaf.Random, shade, open, leaf.IsSpike ? 0f : 1f));
                 }
             }
 

@@ -14,6 +14,7 @@ struct DepthAttributes
     float4 positionOS : POSITION;
     float3 normalOS : NORMAL;
     float2 bendUv : TEXCOORD1;
+    half4 color : COLOR;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -30,7 +31,7 @@ float3 BentPosition(DepthAttributes input, out float3 normalWS)
     float3 positionOS = VaryLeaf(input.positionOS.xyz, normalOS, input.bendUv.y, tuft);
     float3 positionWS = TransformObjectToWorld(positionOS);
     normalWS = TransformObjectToWorldNormal(normalOS);
-    return BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, tuft);
+    return BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, 1.0 - input.color.a, tuft);
 }
 
 DepthVaryings DepthVertex(DepthAttributes input)

@@ -28,6 +28,10 @@ CBUFFER_START(UnityPerMaterial)
     half4 _StripeYoungColor;
     half4 _PearlColor;
     half4 _PearlEdgeColor;
+    half4 _SpikeColor;
+    half4 _DeadColor;
+    half _DeadShare;
+    float _SpikeSway;
     half _Underside;
     half _Stripes;
     half _StripeWidth;
@@ -190,11 +194,12 @@ float3 PushAnchor(float3 positionWS, BushInstance tuft)
     return float3(tuft.position.x + direction.x * anchorReach, tuft.position.y, tuft.position.z + direction.y * anchorReach);
 }
 
-// Moves a leaf vertex with the wind and the pushes. along - 0 at the leaf base, 1 at its tip; leafRandom - 0..1.
-float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float along, float leafRandom, BushInstance tuft)
+// Moves a leaf vertex with the wind and the pushes. along - 0 at the leaf base, 1 at its tip; leafRandom - 0..1;
+// spike - 1 on a flower spike, which sways more than the leaves and goes on bending above the tuft's height.
+float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float along, float leafRandom, half spike, BushInstance tuft)
 {
     float heightShare = saturate(positionOS.y / _TuftHeight);
-    float bend = heightShare * heightShare;
+    float bend = heightShare * heightShare * lerp(1.0, _SpikeSway * max(positionOS.y / _TuftHeight, 1.0), spike);
     float gust = FloraGust(tuft.position);
     float sway = sin(_Time.y * _SwaySpeed + tuft.tint * BUSH_TWO_PI) * _SwayAmount * (BUSH_SWAY_CALM_SHARE + gust);
     float2 lean = FloraWindDirection() * (gust * _WindLean + sway) * bend;

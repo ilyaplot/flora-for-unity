@@ -45,6 +45,12 @@ Shader "Flora/Bush"
         _PearlEdgeColor ("Pearl Colour Edge On", Color) = (0.66, 0.45, 1, 1)
         _Pearl ("Pearl Sheen", Range(0, 1)) = 0
 
+        [Header(Grass)]
+        _SpikeColor ("Flower Spike Colour", Color) = (0.62, 0.55, 0.45, 1)
+        _DeadColor ("Old Dead Blade Colour", Color) = (0.55, 0.53, 0.5, 1)
+        _DeadShare ("Old Dead Blades", Range(0, 1)) = 0
+        _SpikeSway ("Spike Sway (times the leaves')", Range(1, 4)) = 1
+
         [Header(Light)]
         _Wrap ("Soft Light", Range(0, 1)) = 0.5
         _ShadowSoftness ("Shadow Softness", Range(0, 1)) = 0.25

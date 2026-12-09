@@ -30,6 +30,7 @@ namespace Flora
         {
             var random = new FloraRandom(seed);
             var startYaw = random.Range(0f, FullTurn);
+            var spikeCount = shape.HasSpikes ? shape.spikes.count : 0;
             var leaves = new LeafPlan[shape.leafCount];
             var lastLeaf = Mathf.Max(1, shape.leafCount - 1);
             var variation = shape.leafVariation;
@@ -46,8 +47,22 @@ namespace Flora
                     random: random.Value());
             }
 
-            TurnApart(shape, leaves);
-            return leaves;
+            if (shape.untangle) TurnApart(shape, leaves);
+            if (spikeCount == 0) return leaves;
+            var all = new LeafPlan[leaves.Length + spikeCount];
+            leaves.CopyTo(all, 0);
+            for (var index = 0; index < spikeCount; index++)
+                all[leaves.Length + index] = new LeafPlan(
+                    yaw: random.Range(0f, FullTurn),
+                    openness: random.Range(0f, shape.spikes.lean),
+                    lengthScale: 1f + random.Range(-LengthJitter, LengthJitter) * variation,
+                    widthScale: 1f + random.Range(-WidthJitter, WidthJitter) * variation,
+                    twist: 0f,
+                    leftWavePhase: 0f,
+                    rightWavePhase: 0f,
+                    random: random.Value(),
+                    isSpike: true);
+            return all;
         }
 
         /// <summary>Half the width of a leaf at a point along it, on the blade or on the stalk.</summary>
@@ -117,8 +132,9 @@ namespace Flora
     internal readonly struct LeafPlan
     {
         public LeafPlan(float yaw, float openness, float lengthScale, float widthScale, float twist,
-            float leftWavePhase, float rightWavePhase, float random)
+            float leftWavePhase, float rightWavePhase, float random, bool isSpike = false)
         {
+            IsSpike = isSpike;
             Yaw = yaw;
             Openness = openness;
             LengthScale = lengthScale;
@@ -141,7 +157,10 @@ namespace Flora
         public float RightWavePhase { get; }
         public float Random { get; }
 
+        /// <summary>A flower spike on its stem, not a leaf.</summary>
+        public bool IsSpike { get; }
+
         public LeafPlan WithYaw(float yaw) =>
-            new LeafPlan(yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random);
+            new LeafPlan(yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, IsSpike);
     }
 }
