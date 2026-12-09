@@ -42,7 +42,7 @@ namespace Flora
         private const int FarLeafStep = 2;
         private const float FarWidthBoost = 1.8f;
         private const uint VariantSeedStep = 7919u;
-        private const string CullComputePath = "Packages/com.ilyaplot.flora/Runtime/Bushes/Shaders/BushCull.compute";
+        private const string CullComputePath = "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraCull.compute";
 
         private static readonly int TuftHeightId = Shader.PropertyToID("_TuftHeight");
 
@@ -55,7 +55,7 @@ namespace Flora
         };
 
         [SerializeField] private BushShape shape = new BushShape();
-        [SerializeField] private BushScatterSettings scatter = new BushScatterSettings();
+        [SerializeField] private FloraScatterSettings scatter = new FloraScatterSettings();
         [Tooltip("Differently built tufts of this kind; each tuft on the ground is one of them, turned and scaled.")]
         [SerializeField, Range(1, 8)] private int variants = DefaultVariants;
         [SerializeField] private uint seed = DefaultSeed;
@@ -80,10 +80,11 @@ namespace Flora
         [Tooltip("How many detail levels cast shadows, from the finest.")]
         [SerializeField, Range(0, DetailLevels)] private int shadowLevels = DefaultShadowLevels;
 
-        private readonly List<BushInstance> tufts = new List<BushInstance>();
+        private readonly List<FloraInstance> tufts = new List<FloraInstance>();
         private Mesh mesh;
-        private BushGpuRenderer gpu;
-        private BushGrid grid;
+        private FloraGpuRenderer gpu;
+        private readonly Material[] drawMaterials = new Material[1];
+        private FloraGrid grid;
         private Func<Vector2, float> chanceAt = _ => 1f;
         private Bounds drawBounds;
         private bool dirty = true;
@@ -92,8 +93,8 @@ namespace Flora
         public event Action Rebuilt;
 
         public BushShape Shape => shape;
-        public BushScatterSettings Scatter => scatter;
-        public IReadOnlyList<BushInstance> Tufts => tufts;
+        public FloraScatterSettings Scatter => scatter;
+        public IReadOnlyList<FloraInstance> Tufts => tufts;
 
         /// <summary>True while the tufts have a GPU renderer, that is, are on screen.</summary>
         internal bool IsDrawing => gpu != null;
@@ -154,9 +155,10 @@ namespace Flora
             var camera = viewer != null ? viewer : Camera.main;
             if (gpu == null || camera == null || material == null) return;
             material.SetFloat(TuftHeightId, shape.height);
-            var settings = new BushDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
+            var settings = new FloraDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
                 shadowLevels, shape.BoundingRadius, shape.height * TuftMiddleShare);
-            gpu.Draw(camera, settings, material, drawBounds, gameObject.layer);
+            drawMaterials[0] = material;
+            gpu.Draw(camera, settings, drawMaterials, drawBounds, gameObject.layer);
         }
 
         private void EnsureBuilt()
@@ -166,12 +168,12 @@ namespace Flora
             // Check and lay out before letting go of the old tufts: a broken setting then leaves the last good tufts
             // on screen, and the grid keeps matching them, instead of nothing drawn and stale tuft numbers.
             shape.Validate();
-            var laidOut = BushScatter.Scatter(Area(), scatter, variants, seed, HeightAt, chanceAt);
+            var laidOut = FloraScatter.Scatter(Area(), scatter, variants, seed, HeightAt, chanceAt);
             laidOut.Sort((first, second) => first.Variant.CompareTo(second.Variant));
             Release();
             tufts.Clear();
             tufts.AddRange(laidOut);
-            grid = new BushGrid(tufts, shape.BoundingRadius);
+            grid = new FloraGrid(tufts, shape.BoundingRadius);
             drawBounds = DrawBounds();
             Rebuilt?.Invoke();
             if (tufts.Count == 0 || cullCompute == null || !SystemInfo.supportsComputeShaders) return;
@@ -182,7 +184,7 @@ namespace Flora
                 builder.AddTuft(shape, seed + (uint)(variant + 1) * VariantSeedStep, detail);
             mesh = builder.Build($"{name} tufts");
             mesh.hideFlags = HideFlags.HideAndDontSave;
-            gpu = new BushGpuRenderer(mesh, cullCompute, tufts, variants, DetailLevels);
+            gpu = new FloraGpuRenderer(new[] { mesh }, cullCompute, tufts, variants, DetailLevels);
         }
 
         private Rect Area()
