@@ -26,7 +26,7 @@ struct DepthVaryings
 
 float3 BentPosition(DepthAttributes input, out float3 normalWS)
 {
-    BushInstance tuft = CurrentBush();
+    FloraInstance tuft = FloraCurrentInstance();
     float3 normalOS = input.normalOS;
     float3 thinnedOS = input.positionOS.xyz;
     float kept = ThinLeaf(thinnedOS, input.lod, tuft);
