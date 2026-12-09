@@ -41,7 +41,7 @@ namespace Flora.Tests
         [Test]
         public void LevelWithoutSpikesLeavesThemOut()
         {
-            var (blades, spikes) = BuildAndSplit(GrassShape(), new BushDetail(3, 2, 6, 5f, false));
+            var (blades, spikes) = BuildAndSplit(GrassShape(), new BushDetail(3, 2, 6, 5f, spikes: false));
             Assert.That(spikes, Is.Empty);
             Assert.That(blades.Count, Is.EqualTo(240 / 6 * 3 * 2));
         }
@@ -120,24 +120,25 @@ namespace Flora.Tests
         }
 
         [Test]
-        public void FallenBladesLieLowAroundTheBase()
+        public void LeavesDeadLeavesAndSpikesEachHaveTheirOwnMark()
         {
-            var shape = GrassShape(0);
-            shape.litter = new BushLitter { count = 30, reach = 1.35f, height = 0.12f };
+            var shape = GrassShape(4);
+            shape.deadLeaves = 6;
             var builder = new BushMeshBuilder();
             builder.AddTuft(shape, 3u, new BushDetail(5, 2, 1, 1f));
-            var mesh = builder.Build("litter test");
+            var mesh = builder.Build("parts test");
             try
             {
                 var positions = mesh.vertices;
                 var colors = mesh.colors;
-                var fallen = Enumerable.Range(0, positions.Length).Where(index => Mathf.Abs(colors[index].a - 0.5f) < 0.1f)
+                int CountOf(float part) => colors.Count(color => Mathf.Abs(color.a - part) < 0.01f);
+                Assert.That(CountOf(BushMeshBuilder.LivingLeafPart), Is.EqualTo(shape.leafCount * 5 * 2));
+                Assert.That(CountOf(BushMeshBuilder.DeadLeafPart), Is.EqualTo(6 * 5 * 2));
+                Assert.That(CountOf(BushMeshBuilder.FlowerSpikePart), Is.EqualTo(4 * 5 * 2));
+                Assert.That(CountOf(BushMeshBuilder.ThornPart), Is.Zero, "grass has no teeth");
+                var dead = Enumerable.Range(0, positions.Length).Where(index => Mathf.Abs(colors[index].a - BushMeshBuilder.DeadLeafPart) < 0.01f)
                     .Select(index => positions[index]).ToList();
-                Assert.That(fallen.Count, Is.EqualTo(30 * 5 * 2));
-                Assert.That(fallen.Max(point => point.y), Is.LessThan(shape.height * 0.2f), "fallen blades lie low");
-                var farthest = fallen.Max(point => new Vector2(point.x, point.z).magnitude);
-                Assert.That(farthest, Is.GreaterThan(shape.spread), "they reach past the living blades");
-                Assert.That(shape.BoundingRadius, Is.GreaterThanOrEqualTo(shape.spread * shape.litter.reach));
+                Assert.That(dead.Max(point => point.y), Is.LessThan(shape.height * 0.2f), "dead blades lie low");
             }
             finally
             {
@@ -145,7 +146,7 @@ namespace Flora.Tests
             }
 
             var broken = GrassShape(0);
-            broken.litter.height = 0f;
+            broken.deadLeaves = 13;
             Assert.Throws<ArgumentOutOfRangeException>(broken.Validate);
         }
 
@@ -191,7 +192,7 @@ namespace Flora.Tests
                 var blades = new List<Vector3>();
                 var spikes = new List<Vector3>();
                 for (var index = 0; index < positions.Length; index++)
-                    (colors[index].a > 0.5f ? blades : spikes).Add(positions[index]);
+                    (Mathf.Abs(colors[index].a - BushMeshBuilder.FlowerSpikePart) < 0.01f ? spikes : blades).Add(positions[index]);
                 return (blades, spikes);
             }
             finally

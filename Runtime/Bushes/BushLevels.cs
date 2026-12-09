@@ -17,13 +17,15 @@ namespace Flora
         {
         }
 
-        public BushLevel(int rows, int columns, int leafStep, float widthBoost, bool spikes)
+        public BushLevel(int rows, int columns, int leafStep, float widthBoost, bool spikes, bool thick = false, bool thorns = false)
         {
             this.rows = rows;
             this.columns = columns;
             this.leafStep = leafStep;
             this.widthBoost = widthBoost;
             this.spikes = spikes;
+            this.thick = thick;
+            this.thorns = thorns;
         }
 
         [Tooltip("Rows along a leaf.")]
@@ -41,10 +43,16 @@ namespace Flora
         [Tooltip("Whether flower spikes are drawn at this level.")]
         public bool spikes;
 
+        [Tooltip("Whether thick leaves get their underside at this level; without it they are drawn as two-sided sheets.")]
+        public bool thick;
+
+        [Tooltip("Whether teeth along the leaf edges and the tip spine are built at this level; far away they are smaller than a pixel.")]
+        public bool thorns;
+
         [Tooltip("Share of the leaves this level holds, the first ones in the order far tufts drop leaves in. Set it no lower than the share the material's levels of detail draw where this level starts, or leaves pop out.")]
         [Range(MinKeep, 1f)] public float keep = 1f;
 
-        public BushDetail ToDetail() => new BushDetail(rows, columns, leafStep, widthBoost, spikes, keep);
+        public BushDetail ToDetail() => new BushDetail(rows, columns, leafStep, widthBoost, thick, thorns, spikes, keep);
     }
 
     /// <summary>
@@ -72,8 +80,8 @@ namespace Flora
         private const int FarLeafStep = 2;
         private const float FarWidthBoost = 1.8f;
 
-        public BushLevel fine = new BushLevel(FineRows, FineColumns, 1, 1f, true);
-        public BushLevel medium = new BushLevel(MediumRows, MediumColumns, 1, 1f, true);
+        public BushLevel fine = new BushLevel(FineRows, FineColumns, 1, 1f, true, thick: true, thorns: true);
+        public BushLevel medium = new BushLevel(MediumRows, MediumColumns, 1, 1f, true, thick: true);
         public BushLevel coarse = new BushLevel(CoarseRows, CoarseColumns, CoarseLeafStep, CoarseWidthBoost, true);
         public BushLevel far = new BushLevel(FarRows, FarColumns, FarLeafStep, FarWidthBoost, true);
 

@@ -45,6 +45,10 @@ namespace Flora
         [SerializeField, Min(1f)] private float areaSize = DefaultAreaSize;
         [Tooltip("Ground under the tufts; empty puts them at the object's height.")]
         [SerializeField] private Terrain terrain;
+        [Tooltip("Stiff tufts nobody walks through: a capsule in each, this share of its spread wide. 0 - no colliders.")]
+        [SerializeField, Range(0f, 1f)] private float solidShare;
+        [Tooltip("The capsules reach at least this high, metres, so nobody jumps onto a low tuft and stands on it.")]
+        [SerializeField, Min(0f)] private float solidHeight;
 
         [Header("Drawing")]
         [SerializeField] private Material material;
@@ -63,6 +67,7 @@ namespace Flora
         [SerializeField, Range(0, DetailLevels)] private int shadowLevels = DefaultShadowLevels;
 
         private readonly List<FloraInstance> tufts = new List<FloraInstance>();
+        private readonly BushColliders colliders = new BushColliders();
         private Mesh mesh;
         private FloraGpuRenderer gpu;
         private readonly Material[] drawMaterials = new Material[1];
@@ -77,7 +82,16 @@ namespace Flora
         public BushShape Shape => shape;
         public FloraScatterSettings Scatter => scatter;
         public BushLevels Levels => levels;
-        public IReadOnlyList<FloraInstance> Tufts => tufts;
+
+        /// <summary>Where the tufts stand; laid out on first use, so an editor script can read it before the first frame.</summary>
+        public IReadOnlyList<FloraInstance> Tufts
+        {
+            get
+            {
+                EnsureBuilt();
+                return tufts;
+            }
+        }
 
         /// <summary>True while the tufts have a GPU renderer, that is, are on screen.</summary>
         internal bool IsDrawing => gpu != null;
@@ -130,7 +144,11 @@ namespace Flora
 
         private void OnEnable() => dirty = true;
 
-        private void OnDisable() => Release();
+        private void OnDisable()
+        {
+            Release();
+            colliders.Clear();
+        }
 
         private void LateUpdate()
         {
@@ -160,12 +178,17 @@ namespace Flora
             grid = new FloraGrid(tufts, shape.BoundingRadius);
             drawBounds = DrawBounds();
             Rebuilt?.Invoke();
+            if (Application.isPlaying) colliders.Build(transform, tufts, shape, solidShare, solidHeight);
             if (tufts.Count == 0 || cullCompute == null || !SystemInfo.supportsComputeShaders) return;
 
             var builder = new BushMeshBuilder();
-            for (var variant = 0; variant < variants; variant++)
-            foreach (var detail in levels.ToDetails())
-                builder.AddTuft(shape, seed + (uint)(variant + 1) * VariantSeedStep, detail);
+            var variantSeeds = new uint[variants];
+            for (var variant = 0; variant < variants; variant++) variantSeeds[variant] = seed + (uint)(variant + 1) * VariantSeedStep;
+            builder.PlanLeaves(shape, variantSeeds);
+            var details = levels.ToDetails();
+            foreach (var variantSeed in variantSeeds)
+            foreach (var detail in details)
+                builder.AddTuft(shape, variantSeed, detail);
             mesh = builder.Build($"{name} tufts");
             mesh.hideFlags = HideFlags.HideAndDontSave;
             gpu = new FloraGpuRenderer(new[] { mesh }, cullCompute, tufts, variants, DetailLevels);

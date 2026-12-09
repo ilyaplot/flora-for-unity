@@ -144,12 +144,12 @@ namespace Flora.Tests
         {
             var shape = DomeShape();
             var all = VertexCount(shape, new BushDetail(4, 2, 1, 1f));
-            var quarter = VertexCount(shape, new BushDetail(4, 2, 1, 1f, true, 0.25f));
+            var quarter = VertexCount(shape, new BushDetail(4, 2, 1, 1f, keep: 0.25f));
             Assert.That(quarter, Is.EqualTo(all / 4));
-            Assert.That(new BushDetail(4, 2, 1, 1f, true, 0.001f).KeptOf(shape.leafCount), Is.EqualTo(1), "never no blades");
-            Assert.That(new BushDetail(4, 2, 1, 1f, true, 0.33f).KeptOf(10), Is.EqualTo(4), "rounded up, as the shader does");
-            Assert.Throws<ArgumentOutOfRangeException>(() => new BushDetail(4, 2, 1, 1f, true, 0f));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new BushDetail(4, 2, 1, 1f, true, 1.1f));
+            Assert.That(new BushDetail(4, 2, 1, 1f, keep: 0.001f).KeptOf(shape.leafCount), Is.EqualTo(1), "never no blades");
+            Assert.That(new BushDetail(4, 2, 1, 1f, keep: 0.33f).KeptOf(10), Is.EqualTo(4), "rounded up, as the shader does");
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BushDetail(4, 2, 1, 1f, keep: 0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BushDetail(4, 2, 1, 1f, keep: 1.1f));
             Assert.That(new BushLevel(4, 2, 1, 1f, true) { keep = 0.5f }.ToDetail().Keep, Is.EqualTo(0.5f));
         }
 
@@ -177,11 +177,11 @@ namespace Flora.Tests
         }
 
         [Test]
-        public void PlannedLeavesCountsBladesFallenBladesAndSpikes()
+        public void PlannedLeavesCountsBladesDeadLeavesAndSpikes()
         {
             var shape = DomeShape();
             Assert.That(shape.PlannedLeaves, Is.EqualTo(shape.leafCount));
-            shape.litter = new BushLitter { count = 5, reach = 1.2f, height = 0.2f };
+            shape.deadLeaves = 5;
             shape.spikes = new BushSpikes { count = 7, height = 1.4f, spread = 0.5f, headLength = 0.4f, headWidth = 0.008f, stemWidth = 0.0025f, lean = 0.6f };
             Assert.That(shape.PlannedLeaves, Is.EqualTo(shape.leafCount + 5 + 7));
         }

@@ -31,13 +31,21 @@ CBUFFER_START(UnityPerMaterial)
     half4 _PearlColor;
     half4 _PearlEdgeColor;
     half4 _SpikeColor;
-    half4 _DeadColor;
     half _DeadShare;
     float _SpikeSway;
     float _LeafCount;
     float _LodFullDetailEnd;
     float _LodLeastDetailStart;
     float _LodLeastShare;
+    half4 _ThornColor;
+    half4 _DeadLeafColor;
+    half4 _ImprintColor;
+    half _Imprint;
+    half4 _GroundBounceColor;
+    half4 _DustColor;
+    half _GroundBounce;
+    half _Dust;
+    float _DustHeight;
     half _Underside;
     half _Stripes;
     half _StripeWidth;
@@ -166,7 +174,7 @@ float3 ShapeTuft(float3 positionOS, float leafRandom, FloraInstance tuft)
     float tuftSeed = FloraHash21(tuft.position.xz * BUSH_TUFT_PLACE_SCALE);
     float height = max(_TuftHeight, FLORA_MIN_SCALE);
 
-    float lodged = step(FloraHash21(float2(leafRandom * BUSH_LEAF_SEED_SCALE, tuftSeed + BUSH_LODGED_SALT)), _LodgedShare);
+    float lodged = FloraHash21(float2(leafRandom * BUSH_LEAF_SEED_SCALE, tuftSeed + BUSH_LODGED_SALT)) < _LodgedShare ? 1.0 : 0.0;
     positionOS.y *= lerp(1.0, BUSH_LODGED_HEIGHT, lodged);
 
     float lobeCount = floor(1.0 + FloraHash21(float2(tuftSeed, BUSH_TUFT_LOBE_COUNT_SALT)) * BUSH_TUFT_MOST_LOBES);
@@ -176,7 +184,9 @@ float3 ShapeTuft(float3 positionOS, float leafRandom, FloraInstance tuft)
     positionOS.xz *= 1.0 + lobe * BUSH_TUFT_LOBE_REACH;
 
     float flatTop = height * (1.0 - _TuftFlatTop * BUSH_TUFT_FLAT_DEPTH * FloraHash21(float2(tuftSeed, BUSH_TUFT_FLAT_SALT)));
-    positionOS.y -= max(positionOS.y - flatTop, 0.0) * (1.0 - BUSH_TUFT_FLAT_KEEP);
+    // Off at 0: nothing above the tuft's height is pressed down, so tall leaves and spines of other kinds keep their tips.
+    float flattens = _TuftFlatTop > 0.0 ? 1.0 - BUSH_TUFT_FLAT_KEEP : 0.0;
+    positionOS.y -= max(positionOS.y - flatTop, 0.0) * flattens;
 
     float rise = saturate(positionOS.y / height);
     float leanAngle = FloraHash21(float2(tuftSeed, BUSH_TUFT_LEAN_DIRECTION_SALT)) * TWO_PI;
@@ -216,9 +226,15 @@ float3 PushAnchor(float3 positionWS, FloraInstance tuft)
     return float3(tuft.position.x + direction.x * anchorReach, tuft.position.y, tuft.position.z + direction.y * anchorReach);
 }
 
-// The vertex colour's alpha tells the parts of a tuft apart: 1 a leaf, 0.5 a fallen blade, 0 a flower spike.
-half BushIsSpike(half mark) { return mark < 0.25 ? 1.0 : 0.0; }
-half BushIsLitter(half mark) { return abs(mark - 0.5) < 0.25 ? 1.0 : 0.0; }
+// The vertex colour's alpha tells the parts of a tuft apart, as BushMeshBuilder marks them: 1 a living leaf, 0.5 a
+// dead one, 0.25 a flower spike, 0 a tooth or the tip spine. A vertex is on a part when its alpha is within half the
+// step between parts of the part's mark.
+#define BUSH_PART_DEAD 0.5
+#define BUSH_PART_FLOWER_SPIKE 0.25
+#define BUSH_PART_THORN 0.0
+#define BUSH_PART_HALF_STEP 0.125
+half BushIsPart(half mark, half part) { return abs(mark - part) < BUSH_PART_HALF_STEP ? 1.0 : 0.0; }
+half BushIsSpike(half mark) { return BushIsPart(mark, BUSH_PART_FLOWER_SPIKE); }
 
 // Far away a tuft draws fewer leaves, each wider so it keeps its volume and colour (FloraLod.hlsl). lod.xyz - from the
 // leaf's midrib to the vertex; lod.w - the leaf's place in the order leaves are dropped in. Returns 0 for a leaf left
