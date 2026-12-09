@@ -30,7 +30,7 @@ float3 BentPosition(DepthAttributes input, out float3 normalWS)
     float3 positionOS = VaryLeaf(input.positionOS.xyz, normalOS, input.bendUv.y, tuft);
     float3 positionWS = TransformObjectToWorld(positionOS);
     normalWS = TransformObjectToWorldNormal(normalOS);
-    return BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, 1.0 - input.color.a, tuft);
+    return BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, BushIsSpike(input.color.a), tuft);
 }
 
 DepthVaryings DepthVertex(DepthAttributes input)

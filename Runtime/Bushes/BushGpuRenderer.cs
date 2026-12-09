@@ -14,12 +14,20 @@ namespace Flora
         private const int ArgsPerDraw = 5;
         private const int ThreadGroupSize = 64;
         private const int PlaneCount = 6;
+        private const int CrushStride = sizeof(float) * 2;
         private const string ClearKernelName = "Clear";
         private const string CullKernelName = "Cull";
 
         private static readonly int InstancesId = Shader.PropertyToID("_Instances");
         private static readonly int VariantStartsId = Shader.PropertyToID("_VariantStarts");
         private static readonly int VisibleId = Shader.PropertyToID("_Visible");
+        private static readonly int CrushId = Shader.PropertyToID("_Crush");
+        private static readonly int PushMapId = Shader.PropertyToID("_PushMap");
+        private static readonly int PushAreaId = Shader.PropertyToID("_PushArea");
+        private static readonly int FloraPushMapId = Shader.PropertyToID("_FloraPushMap");
+        private static readonly int FloraPushAreaId = Shader.PropertyToID("_FloraPushArea");
+        private static readonly int CrushRecoveryId = Shader.PropertyToID("_CrushRecovery");
+        private static readonly int DeltaTimeId = Shader.PropertyToID("_DeltaTime");
         private static readonly int ArgsId = Shader.PropertyToID("_Args");
         private static readonly int PlanesId = Shader.PropertyToID("_Planes");
         private static readonly int CameraPositionId = Shader.PropertyToID("_CameraPosition");
@@ -44,6 +52,7 @@ namespace Flora
         private readonly ComputeBuffer instances;
         private readonly ComputeBuffer starts;
         private readonly ComputeBuffer visible;
+        private readonly ComputeBuffer crush;
         private readonly ComputeBuffer args;
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         private readonly Plane[] planes = new Plane[PlaneCount];
@@ -72,6 +81,8 @@ namespace Flora
             starts = new ComputeBuffer(variantCount, sizeof(uint));
             starts.SetData(variantStarts);
             visible = new ComputeBuffer(instanceCount * levelCount, sizeof(uint));
+            crush = new ComputeBuffer(instanceCount, CrushStride);
+            crush.SetData(new Vector2[instanceCount]);
             args = new ComputeBuffer(variantCount * levelCount * ArgsPerDraw, sizeof(uint), ComputeBufferType.IndirectArguments);
             args.SetData(BuildArgs(mesh));
         }
@@ -91,6 +102,12 @@ namespace Flora
             cull.SetBuffer(cullKernel, VariantStartsId, starts);
             cull.SetBuffer(cullKernel, VisibleId, visible);
             cull.SetBuffer(cullKernel, ArgsId, args);
+            cull.SetBuffer(cullKernel, CrushId, crush);
+            var pushMap = Shader.GetGlobalTexture(FloraPushMapId);
+            cull.SetTexture(cullKernel, PushMapId, pushMap != null ? pushMap : Texture2D.blackTexture);
+            cull.SetVector(PushAreaId, pushMap != null ? Shader.GetGlobalVector(FloraPushAreaId) : Vector4.zero);
+            cull.SetFloat(CrushRecoveryId, material.HasFloat(CrushRecoveryId) ? material.GetFloat(CrushRecoveryId) : 0f);
+            cull.SetFloat(DeltaTimeId, Time.deltaTime);
             cull.SetVectorArray(PlanesId, planeVectors);
             cull.SetVector(CameraPositionId, camera.transform.position);
             cull.SetVector(DistancesId, new Vector4(settings.FineDistance, settings.MediumDistance, settings.CoarseDistance, settings.MaxDistance));
@@ -102,6 +119,7 @@ namespace Flora
 
             properties.SetBuffer(InstancesId, instances);
             properties.SetBuffer(VisibleId, visible);
+            properties.SetBuffer(CrushId, crush);
             properties.SetFloat(MaxDistanceId, settings.MaxDistance);
             properties.SetFloat(FadeDistanceId, settings.FadeDistance);
             for (var variant = 0; variant < variantCount; variant++)
@@ -120,6 +138,7 @@ namespace Flora
             instances.Release();
             starts.Release();
             visible.Release();
+            crush.Release();
             args.Release();
         }
 

@@ -23,6 +23,10 @@ namespace Flora
         // Leaves that pass through each other are turned apart by this much a pass, half each, until none do.
         private const float TurnStep = 0.05f;
         private const int Passes = 40;
+        // At full Outward the share of upright leaves falls as the fourth power: most leaves arch out.
+        private const float FountainPower = 3f;
+        // Fallen blades lie fully open, a few a little less so they do not all reach the same ring.
+        private const float LitterLowestOpenness = 0.8f;
 
         public static float LengthAt(float openness, float lengthScale) => Mathf.Lerp(InnerLengthShare, 1f, openness) * lengthScale;
 
@@ -31,6 +35,7 @@ namespace Flora
             var random = new FloraRandom(seed);
             var startYaw = random.Range(0f, FullTurn);
             var spikeCount = shape.HasSpikes ? shape.spikes.count : 0;
+            var litterCount = shape.HasLitter ? shape.litter.count : 0;
             var leaves = new LeafPlan[shape.leafCount];
             var lastLeaf = Mathf.Max(1, shape.leafCount - 1);
             var variation = shape.leafVariation;
@@ -38,7 +43,7 @@ namespace Flora
             {
                 leaves[index] = new LeafPlan(
                     yaw: startYaw + index * GoldenAngle + random.Range(-YawJitter, YawJitter) * variation,
-                    openness: Mathf.Clamp01((float)index / lastLeaf + random.Range(-variation, variation) / lastLeaf),
+                    openness: Outward(Mathf.Clamp01((float)index / lastLeaf + random.Range(-variation, variation) / lastLeaf), shape.outward),
                     lengthScale: 1f + random.Range(-LengthJitter, LengthJitter) * variation,
                     widthScale: 1f + random.Range(-WidthJitter, WidthJitter) * variation,
                     twist: random.Range(-TwistJitter, TwistJitter) * variation,
@@ -48,11 +53,22 @@ namespace Flora
             }
 
             if (shape.untangle) TurnApart(shape, leaves);
-            if (spikeCount == 0) return leaves;
-            var all = new LeafPlan[leaves.Length + spikeCount];
+            if (spikeCount + litterCount == 0) return leaves;
+            var all = new LeafPlan[leaves.Length + litterCount + spikeCount];
             leaves.CopyTo(all, 0);
-            for (var index = 0; index < spikeCount; index++)
+            for (var index = 0; index < litterCount; index++)
                 all[leaves.Length + index] = new LeafPlan(
+                    yaw: random.Range(0f, FullTurn),
+                    openness: random.Range(LitterLowestOpenness, 1f),
+                    lengthScale: 1f + random.Range(-LengthJitter, LengthJitter) * variation,
+                    widthScale: 1f + random.Range(-WidthJitter, WidthJitter) * variation,
+                    twist: random.Range(-TwistJitter, TwistJitter) * variation,
+                    leftWavePhase: 0f,
+                    rightWavePhase: 0f,
+                    random: random.Value(),
+                    kind: LeafKind.Litter);
+            for (var index = 0; index < spikeCount; index++)
+                all[leaves.Length + litterCount + index] = new LeafPlan(
                     yaw: random.Range(0f, FullTurn),
                     openness: random.Range(0f, shape.spikes.lean),
                     lengthScale: 1f + random.Range(-LengthJitter, LengthJitter) * variation,
@@ -61,9 +77,13 @@ namespace Flora
                     leftWavePhase: 0f,
                     rightWavePhase: 0f,
                     random: random.Value(),
-                    isSpike: true);
+                    kind: LeafKind.Spike);
             return all;
         }
+
+        /// <summary>Spreads the leaves' openness towards the rim: 0 leaves it even, 1 opens most leaves like a fountain.</summary>
+        internal static float Outward(float openness, float outward) =>
+            1f - Mathf.Pow(1f - openness, 1f + outward * FountainPower);
 
         /// <summary>Half the width of a leaf at a point along it, on the blade or on the stalk.</summary>
         public static float HalfWidthAt(BushShape shape, LeafPlan leaf, float along, float widthBoost)
@@ -129,12 +149,20 @@ namespace Flora
             && firstLow.z <= secondHigh.z && secondLow.z <= firstHigh.z;
     }
 
+    internal enum LeafKind
+    {
+        Leaf,
+        Spike,
+        // An old blade fallen around the base.
+        Litter
+    }
+
     internal readonly struct LeafPlan
     {
         public LeafPlan(float yaw, float openness, float lengthScale, float widthScale, float twist,
-            float leftWavePhase, float rightWavePhase, float random, bool isSpike = false)
+            float leftWavePhase, float rightWavePhase, float random, LeafKind kind = LeafKind.Leaf)
         {
-            IsSpike = isSpike;
+            Kind = kind;
             Yaw = yaw;
             Openness = openness;
             LengthScale = lengthScale;
@@ -157,10 +185,12 @@ namespace Flora
         public float RightWavePhase { get; }
         public float Random { get; }
 
+        public LeafKind Kind { get; }
+
         /// <summary>A flower spike on its stem, not a leaf.</summary>
-        public bool IsSpike { get; }
+        public bool IsSpike => Kind == LeafKind.Spike;
 
         public LeafPlan WithYaw(float yaw) =>
-            new LeafPlan(yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, IsSpike);
+            new LeafPlan(yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, Kind);
     }
 }

@@ -9,14 +9,12 @@ namespace Flora
     /// </summary>
     internal readonly struct BushLeafSpine
     {
-        private const float BaseRingShare = 0.05f;
         private const float InnerReachShare = 0.18f;
         // Young leaves on stalks already lean out from the middle; in a rosette they stand straight up.
         private const float StalkedInnerReachShare = 0.4f;
         private const float InnerControlReach = 0.08f;
         private const float OuterControlReach = 0.5f;
         private const float InnerControlHeight = 0.8f;
-        private const float OuterControlHeight = 0.62f;
         private const float OuterTipHeight = 0.55f;
         // The stalk's top: out from the centre by this share of the leaf's reach times the stalk share, and up by the
         // stalk share of the tuft's height, a little lower on the outer leaves.
@@ -48,12 +46,12 @@ namespace Flora
             var innerReach = shape.stalk > 0f ? StalkedInnerReachShare : InnerReachShare;
             var reach = Mathf.Lerp(innerReach, 1f, openness) * shape.spread * length;
             var tipHeight = shape.height * length * Mathf.Lerp(1f, OuterTipHeight * (1f - shape.droop), openness * openness);
-            var start = outward * (shape.spread * BaseRingShare);
+            var start = outward * (shape.spread * Mathf.Lerp(BushShape.DefaultCrown, shape.crown, openness));
             var tip = outward * reach + Vector3.up * tipHeight;
             if (shape.stalk <= 0f)
             {
                 var control = outward * (reach * Mathf.Lerp(InnerControlReach, OuterControlReach, openness))
-                              + Vector3.up * (shape.height * length * Mathf.Lerp(InnerControlHeight, OuterControlHeight, openness));
+                              + Vector3.up * (shape.height * length * Mathf.Lerp(InnerControlHeight, shape.arch, openness));
                 return new BushLeafSpine(start, control, tip, start, 0f);
             }
 

@@ -120,6 +120,36 @@ namespace Flora.Tests
         }
 
         [Test]
+        public void FallenBladesLieLowAroundTheBase()
+        {
+            var shape = GrassShape(0);
+            shape.litter = new BushLitter { count = 30, reach = 1.35f, height = 0.12f };
+            var builder = new BushMeshBuilder();
+            builder.AddTuft(shape, 3u, new BushDetail(5, 2, 1, 1f));
+            var mesh = builder.Build("litter test");
+            try
+            {
+                var positions = mesh.vertices;
+                var colors = mesh.colors;
+                var fallen = Enumerable.Range(0, positions.Length).Where(index => Mathf.Abs(colors[index].a - 0.5f) < 0.1f)
+                    .Select(index => positions[index]).ToList();
+                Assert.That(fallen.Count, Is.EqualTo(30 * 5 * 2));
+                Assert.That(fallen.Max(point => point.y), Is.LessThan(shape.height * 0.2f), "fallen blades lie low");
+                var farthest = fallen.Max(point => new Vector2(point.x, point.z).magnitude);
+                Assert.That(farthest, Is.GreaterThan(shape.spread), "they reach past the living blades");
+                Assert.That(shape.BoundingRadius, Is.GreaterThanOrEqualTo(shape.spread * shape.litter.reach));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+            }
+
+            var broken = GrassShape(0);
+            broken.litter.height = 0f;
+            Assert.Throws<ArgumentOutOfRangeException>(broken.Validate);
+        }
+
+        [Test]
         public void DefaultLevelsAreTheRosetteDetail()
         {
             var details = new BushLevels().ToDetails();

@@ -23,6 +23,11 @@ namespace Flora
         private const float DefaultCup = 0.12f;
         private const float DefaultLeafVariation = 0.35f;
         private const float DefaultStalkWidth = 0.012f;
+        private const float DefaultArch = 0.62f;
+        private const float MinArch = 0.3f;
+        private const float MaxArch = 2f;
+        internal const float DefaultCrown = 0.05f;
+        private const float MaxCrown = 0.5f;
         private const float MaxStalk = 0.8f;
         internal const float MaxStalkShare = MaxStalk;
         private const float MinYoungLeafWidth = 0.1f;
@@ -75,11 +80,23 @@ namespace Flora
         [Tooltip("Width of the bare stalk, metres.")]
         [Min(0f)] public float stalkWidth = DefaultStalkWidth;
 
+        [Tooltip("How many leaves lean out: 0 - evenly from upright in the middle to spread at the rim, 1 - most of them arch out like a fountain.")]
+        [Range(0f, 1f)] public float outward;
+
+        [Tooltip("How high the outer leaves rise before they arch over, share of the height: low - they spread flat, high - a round fountain.")]
+        [Range(MinArch, MaxArch)] public float arch = DefaultArch;
+
+        [Tooltip("How wide the base the leaves grow from, share of the spread: the inner leaves start in the middle, the outer ones at its rim.")]
+        [Range(DefaultCrown, MaxCrown)] public float crown = DefaultCrown;
+
         [Tooltip("Turn leaves that would pass through each other apart. Off for grass: hundreds of thin blades cross unseen, and the check would take long.")]
         public bool untangle = true;
 
         [Tooltip("Flower spikes on long stems above the leaves, as in grasses.")]
         public BushSpikes spikes = new BushSpikes();
+
+        [Tooltip("Old blades fallen around the base, lying across the ground, as in grasses.")]
+        public BushLitter litter = new BushLitter();
 
         /// <summary>Throws when a number cannot make a tuft, so a typo shows up at once and not as an empty patch.</summary>
         public void Validate()
@@ -98,14 +115,22 @@ namespace Flora
             Require(youngLeafWidth >= MinYoungLeafWidth && youngLeafWidth <= 1f, nameof(youngLeafWidth), youngLeafWidth);
             Require(stalk >= 0f && stalk <= MaxStalk, nameof(stalk), stalk);
             Require(stalkWidth >= 0f, nameof(stalkWidth), stalkWidth);
+            Require(outward >= 0f && outward <= 1f, nameof(outward), outward);
+            Require(arch >= MinArch && arch <= MaxArch, nameof(arch), arch);
+            Require(crown >= DefaultCrown && crown <= MaxCrown, nameof(crown), crown);
             spikes?.Validate();
+            litter?.Validate();
         }
+
+        /// <summary>True when old blades lie around the tuft's base.</summary>
+        public bool HasLitter => litter != null && litter.count > 0;
 
         /// <summary>True when the tuft has flower spikes above its leaves.</summary>
         public bool HasSpikes => spikes != null && spikes.count > 0;
 
         /// <summary>How far from the base a tuft of this shape reaches at most, for culling and touch.</summary>
-        public float BoundingRadius => Mathf.Max(HasSpikes ? height * Mathf.Max(1f, spikes.height) : height, spread);
+        public float BoundingRadius => Mathf.Max(HasSpikes ? height * Mathf.Max(1f, spikes.height) : height,
+            HasLitter ? spread * Mathf.Max(1f, litter.reach) : spread);
 
         private static void Require(bool valid, string name, object value)
         {

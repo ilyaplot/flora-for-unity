@@ -39,7 +39,7 @@ namespace Flora
     /// does not change its look when it switches level.
     /// Vertex data the bush shader reads: uv0.x - across the leaf, uv0.y - along the blade, 0 at its base and 1 at its
     /// tip, below 0 on the stalk; uv1.x - along the whole leaf, uv1.y - the leaf's own random number; colour r - the
-    /// same random number, g - how open to the sky, b - how old the leaf is, a - 1 on a leaf, 0 on a flower spike.
+    /// same random number, g - how open to the sky, b - how old the leaf is, a - 1 on a leaf, 0.5 on a fallen blade, 0 on a flower spike.
     /// </summary>
     public sealed class BushMeshBuilder
     {
@@ -53,6 +53,7 @@ namespace Flora
         private const int MinBladeSegments = 2;
         private const int TrianglesPerQuad = 2;
         private const int CornersPerTriangle = 3;
+        private const float LitterMark = 0.5f;
 
         private readonly List<Vector3> positions = new List<Vector3>();
         private readonly List<Vector2> leafUvs = new List<Vector2>();
@@ -78,10 +79,12 @@ namespace Flora
 
             indices.Clear();
             var spikeShape = shape.HasSpikes ? shape.spikes.StemShape(shape) : null;
+            var litterShape = shape.HasLitter ? shape.litter.LyingShape(shape) : null;
             for (var index = 0; index < leaves.Length; index += detail.LeafStep)
             {
                 var leaf = leaves[index];
-                if (!leaf.IsSpike) AddLeaf(shape, leaf, detail);
+                if (leaf.Kind == LeafKind.Leaf) AddLeaf(shape, leaf, detail);
+                else if (leaf.Kind == LeafKind.Litter) AddLeaf(litterShape, leaf, detail);
                 else if (detail.Spikes) AddLeaf(spikeShape, leaf, detail);
             }
             submeshes.Add(indices.ToArray());
@@ -123,12 +126,15 @@ namespace Flora
                     positions.Add(leafRow.PointAcross(shape, leaf, 2f * across - 1f));
                     leafUvs.Add(new Vector2(across, leafRow.BladeAlong));
                     bendUvs.Add(new Vector2(along, leaf.Random));
-                    colors.Add(new Color(leaf.Random, shade, open, leaf.IsSpike ? 0f : 1f));
+                    colors.Add(new Color(leaf.Random, shade, open, KindMark(leaf.Kind)));
                 }
             }
 
             AddQuads(firstVertex, detail.Rows, detail.Columns);
         }
+
+        /// <summary>Vertex colour alpha the shader tells the parts apart by: 1 a leaf, 0.5 a fallen blade, 0 a flower spike.</summary>
+        private static float KindMark(LeafKind kind) => kind == LeafKind.Leaf ? 1f : kind == LeafKind.Litter ? LitterMark : 0f;
 
         /// <summary>How many of a leaf's segments go to its stalk: none without one, else at least one, leaving the blade two.</summary>
         private static int StalkSegments(float stalk, int segments)

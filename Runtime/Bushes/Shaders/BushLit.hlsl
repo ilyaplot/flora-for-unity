@@ -56,8 +56,8 @@ struct Varyings
     half4 detail : TEXCOORD7;
     // x - across the leaf; y - along the blade, 0 at its base, 1 at its tip, below 0 on the stalk.
     float2 bladeUv : TEXCOORD8;
-    // 1 on a flower spike, 0 on a leaf.
-    half spike : TEXCOORD9;
+    // x - 1 on a flower spike; y - 1 on an old blade fallen around the base.
+    half2 kind : TEXCOORD9;
 };
 
 Varyings LitVertex(Attributes input)
@@ -70,7 +70,7 @@ Varyings LitVertex(Attributes input)
     float3 positionOS = VaryLeaf(input.positionOS.xyz, normalOS, input.bendUv.y, tuft);
     float3 positionWS = TransformObjectToWorld(positionOS);
     float3 normalWS = TransformObjectToWorldNormal(normalOS);
-    positionWS = BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, 1.0 - input.color.a, tuft);
+    positionWS = BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, BushIsSpike(input.color.a), tuft);
 
     output.positionCS = TransformWorldToHClip(positionWS);
     output.positionWS = positionWS;
@@ -78,7 +78,7 @@ Varyings LitVertex(Attributes input)
     output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w * GetOddNegativeScale());
     output.leafUv = TRANSFORM_TEX(input.leafUv, _BaseMap);
     output.bladeUv = input.leafUv;
-    output.spike = 1.0 - input.color.a;
+    output.kind = half2(BushIsSpike(input.color.a), BushIsLitter(input.color.a));
     output.leaf = half4(input.color.r, input.color.g, input.color.b, tuft.tint);
     output.tuftCentreWS = tuft.position + float3(0, _TuftHeight * tuft.scale * tuft.heightScale * BUSH_TUFT_CENTRE_SHARE, 0);
     output.detail = half4(input.bendUv.x, BushDetailFade(tuft.position),
@@ -123,11 +123,12 @@ half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
 
     // Some grass blades are old and grey all along; far away, where single blades are smaller than a pixel, every
     // blade takes the average, so the tuft does not flicker.
-    half dead = lerp(input.leaf.x < _DeadShare ? 1.0 : 0.0, _DeadShare, fade) * (1.0 - input.spike);
+    // Fallen blades are always old.
+    half dead = max(lerp(input.leaf.x < _DeadShare ? 1.0 : 0.0, _DeadShare, fade) * (1.0 - input.kind.x), input.kind.y);
     albedo = lerp(albedo, _DeadColor.rgb * detail / BUSH_DETAIL_MEAN, dead);
 
     // The bare stalk has its own colour; the blade's underside may have one too. A flower spike has its own.
-    albedo = lerp(albedo, _SpikeColor.rgb * detail / BUSH_DETAIL_MEAN, input.spike * (1.0 - stalk));
+    albedo = lerp(albedo, _SpikeColor.rgb * detail / BUSH_DETAIL_MEAN, input.kind.x * (1.0 - stalk));
     albedo = lerp(albedo, _StalkColor.rgb * detail / BUSH_DETAIL_MEAN, stalk);
     if (!frontFace) albedo = lerp(albedo, _UndersideColor.rgb * detail / BUSH_DETAIL_MEAN, _Underside * (1.0 - stalk));
 

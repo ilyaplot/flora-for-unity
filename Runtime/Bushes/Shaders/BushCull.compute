@@ -21,6 +21,16 @@ float _ShadowMargin;
 // x - tuft reach at scale 1, y - height of its middle at scale 1.
 float2 _Bounds;
 uint _InstanceCount;
+// How hard each tuft was pressed (xy, as the push field). Tufts of dry stiff grass lean by it instead of the live push
+// field, so a step crushes them and they stay down instead of springing back.
+RWStructuredBuffer<float2> _Crush;
+Texture2D<float4> _PushMap;
+SamplerState sampler_linear_clamp;
+// The push field's place, as _FloraPushArea: xy - its corner, z - 1 / its size, w - its strength.
+float4 _PushArea;
+// Share of a crush that comes back each second.
+float _CrushRecovery;
+float _DeltaTime;
 uint _LevelCount;
 uint _DrawCount;
 
@@ -35,6 +45,16 @@ void Clear(uint3 id : SV_DispatchThreadID)
     _Args[id.x * ARGS_PER_DRAW + INSTANCE_COUNT_ARG] = 0;
 }
 
+// Keeps the hardest push the tuft has had, losing it slowly.
+float2 KeepCrush(float2 crush, float3 position)
+{
+    float2 uv = (position.xz - _PushArea.xy) * _PushArea.z;
+    bool inside = all(uv > 0.0) && all(uv < 1.0);
+    float2 push = inside ? _PushMap.SampleLevel(sampler_linear_clamp, uv, 0).xy * _PushArea.w : float2(0.0, 0.0);
+    float2 kept = crush * saturate(1.0 - _CrushRecovery * _DeltaTime);
+    return dot(push, push) > dot(kept, kept) ? push : kept;
+}
+
 [numthreads(64, 1, 1)]
 void Cull(uint3 id : SV_DispatchThreadID)
 {
@@ -42,6 +62,7 @@ void Cull(uint3 id : SV_DispatchThreadID)
     BushInstance tuft = _Instances[id.x];
     float distance = length(tuft.position - _CameraPosition);
     if (distance > _Distances.w) return;
+    _Crush[id.x] = KeepCrush(_Crush[id.x], tuft.position);
 
     float3 centre = tuft.position + float3(0, _Bounds.y * tuft.scale * tuft.heightScale, 0);
     float radius = _Bounds.x * tuft.scale * max(1.0, tuft.heightScale) + _ShadowMargin;
