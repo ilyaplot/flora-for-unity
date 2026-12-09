@@ -1,10 +1,9 @@
 #ifndef FLORA_BUSH_LIT_INCLUDED
 #define FLORA_BUSH_LIT_INCLUDED
 
-// Lit the way Flora grass is lit, so tufts and grass sit in one scene: soft wrapped sun, soft shadows, sky light,
-// a small sun highlight and light through the leaf; no sky reflection, which turns a leaf into plastic.
+// The leaf's own colour, relief and sheen; the light is the one every Flora plant shares.
 
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraFoliageLighting.hlsl"
 #include "BushStripes.hlsl"
 
 #define BUSH_TIP_START 0.2
@@ -13,8 +12,6 @@
 #define BUSH_VEIN_EDGE_FULL 0.18
 #define BUSH_VEIN_WIDTH 0.35
 #define BUSH_TUFT_CENTRE_SHARE 0.35
-#define BUSH_TRANSLUCENCY_POWER 3.0
-#define BUSH_TRANSLUCENCY_SPREAD 0.5
 // The leaf texture is grey around this value; the colour comes from the material.
 #define BUSH_DETAIL_MEAN 0.8
 #define BUSH_GRAIN_CONTRAST 4.0
@@ -22,16 +19,10 @@
 #define BUSH_BASE_SHADE_END 0.45
 // Average base shade over a leaf, for far tufts.
 #define BUSH_AVERAGE_SHADE_SHARE 0.25
-// Patch noise ranges taken from the grass, so both darken and dry in the same places.
-#define BUSH_PATCH_SHADE_LOW 0.25
-#define BUSH_PATCH_SHADE_HIGH 0.5
-#define BUSH_PATCH_DRY_LOW 0.5
-#define BUSH_PATCH_DRY_HIGH 0.75
 // In a poor place more leaves have brown tips.
 #define BUSH_PLACE_RUST 0.15
 #define BUSH_GLOSS_SALT 13.7
-// Share of sunlight a tuft keeps on average after its leaves shade each other. Far tufts cast no shadow on
-// themselves (their leaves are too small for the shadow map), so they take this average instead.
+// Share of sunlight a far tuft keeps on average after its leaves shade each other.
 #define BUSH_FAR_SELF_SHADOW 0.6
 // The stalk's colour turns into the blade's over this share of the blade's length below it.
 #define BUSH_STALK_BLEND 0.05
@@ -131,10 +122,7 @@ half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
     albedo = lerp(albedo, _StalkColor.rgb * detail / BUSH_DETAIL_MEAN, stalk);
     if (!frontFace) albedo = lerp(albedo, _UndersideColor.rgb * detail / BUSH_DETAIL_MEAN, _Underside * (1.0 - stalk));
 
-    // The grass's colour patches: darker on one side of the noise, dry on the other.
-    half patch = input.detail.z;
-    albedo *= lerp(_PatchShade, 1.0, smoothstep(BUSH_PATCH_SHADE_LOW, BUSH_PATCH_SHADE_HIGH, patch));
-    albedo = lerp(albedo, _DryColor.rgb, smoothstep(BUSH_PATCH_DRY_LOW, BUSH_PATCH_DRY_HIGH, patch) * _PatchDry);
+    albedo = FloraPatchTint(albedo, input.detail.z, _PatchShade, _DryColor.rgb, _PatchDry);
 
     // Old outer leaves brown from the tip, more of them where the place is poor.
     half rustAmount = saturate(_RustAmount + saturate(-input.detail.w) * BUSH_PLACE_RUST);
@@ -172,44 +160,36 @@ half4 LitFragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : 
     // Leaf bases deep in the rosette are dark; a far tuft takes the average.
     half baseShade = lerp(_BaseShade, 1.0, smoothstep(0.0, BUSH_BASE_SHADE_END, input.detail.x));
     baseShade = lerp(baseShade, lerp(_BaseShade, 1.0, 1.0 - BUSH_AVERAGE_SHADE_SHARE), fade);
-    half skyOpen = input.leaf.y;
-    half directOcclusion = 1.0;
-    half indirectOcclusion = skyOpen;
-    #if defined(_SCREEN_SPACE_OCCLUSION)
-        AmbientOcclusionFactor screenOcclusion = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(input.positionCS));
-        directOcclusion = screenOcclusion.directAmbientOcclusion;
-        indirectOcclusion *= screenOcclusion.indirectAmbientOcclusion;
-    #endif
-
-    Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
-    half shadow = lerp(sun.shadowAttenuation, 1.0, _ShadowSoftness) * lerp(1.0, BUSH_FAR_SELF_SHADOW, fade);
-    half wrapped = saturate((dot(normalWS, sun.direction) + _Wrap) / (1.0 + _Wrap));
-    half3 direct = albedo * sun.color * (wrapped * shadow * directOcclusion);
-
-    half through = pow(saturate(dot(viewDirectionWS, -sun.direction)), BUSH_TRANSLUCENCY_POWER)
-                   * saturate(dot(-normalWS, sun.direction) + BUSH_TRANSLUCENCY_SPREAD);
-    half3 translucent = albedo * _TranslucencyColor.rgb * sun.color
-                        * (sun.shadowAttenuation * through * _Translucency * skyOpen * (1.0 - fade));
-
     // A waxy leaf shines in small, uneven spots: gloss changes from leaf to leaf and along the texture's grain.
     half leafGloss = lerp(1.0 - _GlossVariation, 1.0, frac(input.leaf.x * BUSH_GLOSS_SALT));
     half gloss = leafGloss * lerp(1.0 - _GlossVariation, 1.0, grain) * (1.0 - rust) * (1.0 - fade);
-    half3 halfDirection = normalize(sun.direction + viewDirectionWS);
-    half highlight = pow(saturate(dot(normalWS, halfDirection)), _SpecularPower) * _SpecularStrength * gloss;
-    half3 specular = sun.color * (highlight * sun.shadowAttenuation);
 
-    half3 skyLight = SampleSH(normalWS) * indirectOcclusion;
-    half3 ambient = skyLight * albedo;
+    FloraFoliageSurface surface;
+    surface.albedo = albedo;
+    surface.normalWS = normalWS;
+    surface.positionWS = input.positionWS;
+    surface.positionCS = input.positionCS;
+    surface.skyOpen = input.leaf.y;
+    surface.fade = fade;
+    surface.gloss = gloss;
+    surface.translucency = _TranslucencyColor.rgb * _Translucency;
+    FloraFoliageSettings settings;
+    settings.wrap = _Wrap;
+    settings.shadowSoftness = _ShadowSoftness;
+    settings.farSelfShadow = BUSH_FAR_SELF_SHADOW;
+    settings.specularPower = _SpecularPower;
+    settings.specularStrength = _SpecularStrength;
+    FloraFoliageLight light = FloraLightFoliage(surface, settings);
 
     // A faint mother-of-pearl sheen on the blade's upper face: blue in its highlight, violet where it turns edge on.
     half edgeOn = 1.0 - saturate(dot(normalWS, viewDirectionWS));
     half sheen = _Pearl * gloss * (1.0 - OnStalk(input.bladeUv.y)) * (frontFace ? 1.0 : 0.0);
     half3 pearlColour = lerp(_PearlColor.rgb, _PearlEdgeColor.rgb, edgeOn);
     half3 pearl = pearlColour * sheen * (pow(edgeOn, BUSH_PEARL_RIM_POWER)
-                                         * Luminance(skyLight + sun.color * (wrapped * shadow))
-                                         + highlight * Luminance(sun.color) * sun.shadowAttenuation);
+                                         * Luminance(light.skyLight + light.sunColor * (light.wrapped * light.shadow))
+                                         + light.highlight * Luminance(light.sunColor) * light.sunShadow);
 
-    half3 color = (direct + translucent + specular + ambient + pearl) * baseShade;
+    half3 color = (light.color + pearl) * baseShade;
     color = MixFog(color, input.fogFactor);
     return half4(color, 1);
 }
