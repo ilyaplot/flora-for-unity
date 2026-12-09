@@ -28,6 +28,17 @@
 #define BUSH_STALK_BLEND 0.05
 // The pearly sheen shows in the highlight and where the leaf turns edge on, sharper with a higher power.
 #define BUSH_PEARL_RIM_POWER 3.0
+// Imprints: where along the leaf the pressed neighbour's tip lay, how wide its outline line is, how far in a second
+// outline runs, how faint it is, and the scallops its teeth left.
+#define BUSH_IMPRINT_TIP_LOW 0.55
+#define BUSH_IMPRINT_TIP_HIGH 0.9
+#define BUSH_IMPRINT_REACH 0.8
+#define BUSH_IMPRINT_LINE 0.07
+#define BUSH_IMPRINT_INNER 0.6
+#define BUSH_IMPRINT_INNER_SHARE 0.5
+#define BUSH_IMPRINT_TEETH 14.0
+#define BUSH_IMPRINT_SCALLOP 0.05
+#define BUSH_IMPRINT_SHAPE_POWER 0.7
 
 struct Attributes
 {
@@ -56,6 +67,8 @@ struct Varyings
     half4 detail : TEXCOORD7;
     // x - across the leaf; y - along the blade, 0 at its base, 1 at its tip, below 0 on the stalk.
     float2 bladeUv : TEXCOORD8;
+    // x - 1 on a tooth or a spine; y - 1 on a dead leaf lying on the ground; z - metres above the tuft's ground.
+    float3 part : TEXCOORD9;
 };
 
 Varyings LitVertex(Attributes input)
@@ -80,6 +93,8 @@ Varyings LitVertex(Attributes input)
     output.tuftCentreWS = tuft.position + float3(0, _TuftHeight * tuft.scale * tuft.heightScale * BUSH_TUFT_CENTRE_SHARE, 0);
     output.detail = half4(input.bendUv.x, BushDetailFade(tuft.position),
                           FloraPatchNoise(tuft.position.xz, _PatchFrequency), BushPlace(tuft.position));
+    // Vertex alpha: 1 a living leaf, 0.5 a dead one, 0 a tooth or a spine.
+    output.part = float3(saturate(1.0 - 2.0 * input.color.a), 1.0 - abs(2.0 * input.color.a - 1.0), positionWS.y - tuft.position.y);
     output.fogFactor = ComputeFogFactor(output.positionCS.z);
     return output;
 }
@@ -91,6 +106,18 @@ half OnStalk(float along)
 }
 
 // Leaf colour; rust - how brown the old tip is here, grain - the texture's own light and dark, 0..1.
+// A rosette leaf grows pressed against its neighbours in the bud, and their toothed outlines stay on it as pale
+// lines narrowing to where the neighbour's tip lay. 0 with no imprints.
+half LeafImprint(float across, float along, half random)
+{
+    float tipAlong = lerp(BUSH_IMPRINT_TIP_LOW, BUSH_IMPRINT_TIP_HIGH, random);
+    float outline = pow(saturate((tipAlong - along) / tipAlong), BUSH_IMPRINT_SHAPE_POWER) * BUSH_IMPRINT_REACH;
+    outline += BUSH_IMPRINT_SCALLOP * abs(sin(along * BUSH_IMPRINT_TEETH * PI)) * step(along, tipAlong);
+    half outer = 1.0 - smoothstep(0.0, BUSH_IMPRINT_LINE, abs(across - outline));
+    half inner = 1.0 - smoothstep(0.0, BUSH_IMPRINT_LINE, abs(across - outline * BUSH_IMPRINT_INNER));
+    return saturate(outer + inner * BUSH_IMPRINT_INNER_SHARE) * step(along, tipAlong);
+}
+
 half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
 {
     float across = abs(input.bladeUv.x - 0.5) * 2.0;
@@ -118,6 +145,8 @@ half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
     half stripes = LeafStripes(across, along, input.leaf.x, fade) * _Stripes;
     albedo = lerp(albedo, StripeColour(input.leaf.z) * detail / BUSH_DETAIL_MEAN, stripes);
 
+    if (frontFace) albedo = lerp(albedo, _ImprintColor.rgb * detail / BUSH_DETAIL_MEAN, LeafImprint(across, along, input.leaf.w) * _Imprint * (1.0 - fade));
+
     // The bare stalk has its own colour; the blade's underside may have one too.
     albedo = lerp(albedo, _StalkColor.rgb * detail / BUSH_DETAIL_MEAN, stalk);
     if (!frontFace) albedo = lerp(albedo, _UndersideColor.rgb * detail / BUSH_DETAIL_MEAN, _Underside * (1.0 - stalk));
@@ -128,9 +157,14 @@ half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
     half rustAmount = saturate(_RustAmount + saturate(-input.detail.w) * BUSH_PLACE_RUST);
     rust = smoothstep(1.0 - rustAmount, 1.0, along) * input.leaf.z * step(input.leaf.x, rustAmount + input.leaf.z * 0.5);
     albedo = lerp(albedo, _RustColor.rgb, rust);
+    // Dead leaves on the ground are dry through, with the leaf texture's grain left on them.
+    albedo = lerp(albedo, _DeadLeafColor.rgb * detail / BUSH_DETAIL_MEAN, input.part.y);
+    rust = max(rust, input.part.y);
+    albedo = FloraGroundDust(albedo, input.part.z, _DustColor.rgb, _DustHeight, _Dust);
 
     if (!frontFace) albedo *= _BackColor.rgb;
-    return albedo;
+    // Teeth and the tip spine are hard and dark, whatever the leaf around them.
+    return lerp(albedo, _ThornColor.rgb, input.part.x);
 }
 
 half3 LeafNormal(Varyings input, bool frontFace, half fade)
@@ -189,7 +223,8 @@ half4 LitFragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : 
                                          * Luminance(light.skyLight + light.sunColor * (light.wrapped * light.shadow))
                                          + light.highlight * Luminance(light.sunColor) * light.sunShadow);
 
-    half3 color = (light.color + pearl) * baseShade;
+    half3 bounce = FloraGroundBounce(albedo, normalWS, light, _GroundBounceColor.rgb * _GroundBounce);
+    half3 color = (light.color + pearl + bounce) * baseShade;
     color = MixFog(color, input.fogFactor);
     return half4(color, 1);
 }

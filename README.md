@@ -2,7 +2,7 @@
 
 GPU vegetation for the Universal Render Pipeline. A compute shader places hundreds of thousands of grass blades on a grid, culls them by distance, frustum and occlusion every frame, and sorts the visible ones into three levels of detail drawn with indirect instancing. The grass has colour patches, soft patch edges painted with a density map, and a distance fade that keeps far grass from shimmering.
 
-Leafy tufts are built in code from a few numbers and scattered in groups, also culled and drawn on the GPU. One shared wind moves every plant, and local pushes part them where a character walks or something heavy lands.
+Leafy tufts and succulent rosettes are built in code from a few numbers and scattered in groups, also culled and drawn on the GPU. One shared wind moves every plant, and local pushes part them where a character walks or something heavy lands.
 
 Requires Unity 6000.3 or later, URP 17.3, and a graphics API with compute shaders (Direct3D 11 or 12, Vulkan, Metal).
 

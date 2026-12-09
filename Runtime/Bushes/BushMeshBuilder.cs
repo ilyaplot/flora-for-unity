@@ -1,14 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Flora
 {
-    /// <summary>How finely one tuft is built: rows along a leaf, vertices across it, and how many leaves are kept.</summary>
+    /// <summary>
+    /// How finely one tuft is built: rows along a leaf, vertices across it, how many leaves are kept, and whether thick
+    /// leaves keep their underside and their teeth and spines, which far away are smaller than a pixel.
+    /// </summary>
     public readonly struct BushDetail
     {
-        public BushDetail(int rows, int columns, int leafStep, float widthBoost)
+        public BushDetail(int rows, int columns, int leafStep, float widthBoost, bool thick = false, bool thorns = false)
         {
             if (rows < 2) throw new ArgumentOutOfRangeException(nameof(rows), rows, "A leaf needs at least two rows.");
             if (columns < 2) throw new ArgumentOutOfRangeException(nameof(columns), columns, "A leaf needs at least two columns.");
@@ -17,6 +21,8 @@ namespace Flora
             Columns = columns;
             LeafStep = leafStep;
             WidthBoost = widthBoost;
+            Thick = thick;
+            Thorns = thorns;
         }
 
         public int Rows { get; }
@@ -27,6 +33,12 @@ namespace Flora
 
         /// <summary>Leaves are this much wider, so a tuft with fewer leaves covers the same ground from afar.</summary>
         public float WidthBoost { get; }
+
+        /// <summary>A thick leaf gets its underside; otherwise it is drawn as a two-sided sheet.</summary>
+        public bool Thick { get; }
+
+        /// <summary>Teeth along the edges and the spine at the tip are built.</summary>
+        public bool Thorns { get; }
     }
 
     /// <summary>
@@ -35,12 +47,16 @@ namespace Flora
     /// does not change its look when it switches level.
     /// Vertex data the bush shader reads: uv0.x - across the leaf, uv0.y - along the blade, 0 at its base and 1 at its
     /// tip, below 0 on the stalk; uv1.x - along the whole leaf, uv1.y - the leaf's own random number; colour r - the
-    /// same random number, g - how open to the sky, b - how old the leaf is.
+    /// same random number, g - how open to the sky, b - how old the leaf is, a - 1 on a living leaf, 0.5 on a dead one,
+    /// 0 on a tooth or spine.
     /// </summary>
     public sealed class BushMeshBuilder
     {
         private const float HalfPi = 0.5f * Mathf.PI;
         private const float BaseWidthShare = 0.12f;
+        internal const float LivingLeafPart = 1f;
+        internal const float DeadLeafPart = 0.5f;
+        internal const float ThornPart = 0f;
         private const float BaseShade = 0.35f;
         private const float InnerShade = 0.8f;
         // A straight stalk needs fewer rows than the curved blade: it gets this share of rows for its share of length.
@@ -60,6 +76,20 @@ namespace Flora
         private readonly Dictionary<uint, LeafPlan[]> plans = new Dictionary<uint, LeafPlan[]>();
 
         public int SubmeshCount => submeshes.Count;
+
+        /// <summary>
+        /// Lays out the leaves of several tufts at once on worker threads. The layout is plain arithmetic and the
+        /// slowest step of a rebuild for many thick, wide leaves; tufts added later with these seeds reuse it.
+        /// </summary>
+        public void PlanLeaves(BushShape shape, IReadOnlyList<uint> seeds)
+        {
+            if (shape == null) throw new ArgumentNullException(nameof(shape));
+            if (seeds == null) throw new ArgumentNullException(nameof(seeds));
+            shape.Validate();
+            var planned = new LeafPlan[seeds.Count][];
+            Parallel.For(0, seeds.Count, index => planned[index] = BushLeafLayout.Plan(shape, seeds[index]));
+            for (var index = 0; index < seeds.Count; index++) plans[seeds[index]] = planned[index];
+        }
 
         /// <summary>Adds one tuft at one detail level as the next submesh.</summary>
         public void AddTuft(BushShape shape, uint seed, BushDetail detail)
@@ -99,26 +129,59 @@ namespace Flora
         {
             var outward = new Vector3(Mathf.Cos(leaf.Yaw), 0f, Mathf.Sin(leaf.Yaw));
             var open = leaf.Openness;
-            var spine = BushLeafSpine.Plan(shape, outward, open, BushLeafLayout.LengthAt(open, leaf.LengthScale));
+            var spine = BushLeafSpine.Plan(shape, leaf, outward);
             var firstVertex = positions.Count;
             var stalkSegments = StalkSegments(shape.stalk, detail.Rows - 1);
 
+            var thick = detail.Thick && shape.thickness > 0f;
+            AddSurface(shape, leaf, spine, detail, stalkSegments, false);
+            AddQuads(firstVertex, detail.Rows, detail.Columns, false);
+            if (thick)
+            {
+                var underside = positions.Count;
+                AddSurface(shape, leaf, spine, detail, stalkSegments, true);
+                AddQuads(underside, detail.Rows, detail.Columns, true);
+            }
+
+            if (detail.Thorns) BushThorns.Add(shape, leaf, spine, this);
+        }
+
+        private void AddSurface(BushShape shape, LeafPlan leaf, BushLeafSpine spine, BushDetail detail, int stalkSegments, bool underside)
+        {
+            var open = leaf.Openness;
             for (var row = 0; row < detail.Rows; row++)
             {
                 var along = AlongAt(row, detail.Rows - 1, stalkSegments, shape.stalk);
                 var leafRow = BushLeafRow.At(shape, leaf, spine, along, detail.WidthBoost);
-                var shade = Mathf.Lerp(BaseShade, 1f, Mathf.Sqrt(along)) * Mathf.Lerp(InnerShade, 1f, open);
                 for (var column = 0; column < detail.Columns; column++)
                 {
                     var across = column / (float)(detail.Columns - 1);
-                    positions.Add(leafRow.PointAcross(shape, leaf, 2f * across - 1f));
-                    leafUvs.Add(new Vector2(across, leafRow.BladeAlong));
-                    bendUvs.Add(new Vector2(along, leaf.Random));
-                    colors.Add(new Color(leaf.Random, shade, open, 1f));
+                    var signedAcross = 2f * across - 1f;
+                    var point = underside ? leafRow.PointBelow(shape, leaf, signedAcross) : leafRow.PointAcross(shape, leaf, signedAcross);
+                    AddVertex(point, new Vector2(across, leafRow.BladeAlong), along, leaf, leaf.Dead ? DeadLeafPart : LivingLeafPart);
                 }
             }
+        }
 
-            AddQuads(firstVertex, detail.Rows, detail.Columns);
+        /// <summary>Adds one vertex of a leaf, a tooth or a spine and returns its number.</summary>
+        /// <param name="along">0 at the leaf's base, 1 at its tip.</param>
+        /// <param name="part">Vertex alpha: <see cref="LivingLeafPart"/>, <see cref="DeadLeafPart"/> or <see cref="ThornPart"/>.</param>
+        internal int AddVertex(Vector3 position, Vector2 leafUv, float along, LeafPlan leaf, float part)
+        {
+            var open = leaf.Openness;
+            var shade = Mathf.Lerp(BaseShade, 1f, Mathf.Sqrt(Mathf.Clamp01(along))) * Mathf.Lerp(InnerShade, 1f, open);
+            positions.Add(position);
+            leafUvs.Add(leafUv);
+            bendUvs.Add(new Vector2(along, leaf.Random));
+            colors.Add(new Color(leaf.Random, shade, open, part));
+            return positions.Count - 1;
+        }
+
+        internal void AddTriangle(int first, int second, int third)
+        {
+            indices.Add(first);
+            indices.Add(second);
+            indices.Add(third);
         }
 
         /// <summary>How many of a leaf's segments go to its stalk: none without one, else at least one, leaving the blade two.</summary>
@@ -137,7 +200,8 @@ namespace Flora
             return stalk + (1f - stalk) * (row - stalkSegments) / (segments - stalkSegments);
         }
 
-        private void AddQuads(int firstVertex, int rows, int columns)
+        /// <param name="underside">Wound the other way, so the underside's normals point down out of the leaf.</param>
+        private void AddQuads(int firstVertex, int rows, int columns, bool underside)
         {
             indices.Capacity = Math.Max(indices.Capacity, indices.Count + (rows - 1) * (columns - 1) * TrianglesPerQuad * CornersPerTriangle);
             for (var row = 0; row < rows - 1; row++)
@@ -146,12 +210,15 @@ namespace Flora
                 var corner = firstVertex + row * columns + column;
                 var nextRow = corner + columns;
                 // Clockwise seen from the leaf's upper face, so Unity's normals point out of it.
-                indices.Add(corner);
-                indices.Add(corner + 1);
-                indices.Add(nextRow);
-                indices.Add(corner + 1);
-                indices.Add(nextRow + 1);
-                indices.Add(nextRow);
+                if (underside)
+                {
+                    AddTriangle(corner, nextRow, corner + 1);
+                    AddTriangle(corner + 1, nextRow, nextRow + 1);
+                    continue;
+                }
+
+                AddTriangle(corner, corner + 1, nextRow);
+                AddTriangle(corner + 1, nextRow + 1, nextRow);
             }
         }
 
