@@ -7,8 +7,8 @@ namespace Flora
     /// <summary>
     /// Columnar cacti standing one by one, far apart, over an area around this object. Each cactus is built in code from <see cref="Shape"/> at its own height,
     /// in four details, and drawn by Unity's own <see cref="LODGroup"/> and camera culling. Meant for a few dozen large
-    /// plants; hundreds of them want Flora's GPU culling instead. Cacti do not sway or give way: each column from the
-    /// ground has a capsule collider, so walkers go around.
+    /// plants; hundreds of them want Flora's GPU culling instead. Cacti do not sway or give way: capsules follow every column
+    /// and arm, so walkers bump into them and go around, and cannot jump onto them.
     /// </summary>
     [ExecuteAlways]
     public sealed class FloraCacti : MonoBehaviour
@@ -24,6 +24,10 @@ namespace Flora
         private const float Half = 0.5f;
         private const string RootName = "Cacti";
         private const string ColumnName = "Column";
+        // Colliders follow a bent stem in straight pieces this long, metres: short enough to stay inside an arm's bend.
+        private const float ColliderPiece = 0.6f;
+        // A walker that jumps a metre and steps up 0.4 m cannot get its feet above this, metres.
+        private const float DefaultSolidUpTo = 2.5f;
 
         // Ribs in the outline near; only the ridges, then a plain column, farther away.
         private static readonly CactusDetail[] Details =
@@ -45,8 +49,10 @@ namespace Flora
         [SerializeField] private FloraCacti keepAwayFrom;
         [Tooltip("Ground under the cacti; empty puts them at the object's height.")]
         [SerializeField] private Terrain terrain;
-        [Tooltip("Capsules around the columns, so walkers cannot pass through.")]
+        [Tooltip("Capsules along every column and arm, so walkers cannot pass through.")]
         [SerializeField] private bool colliders = true;
+        [Tooltip("A stem lower than this keeps an invisible capsule above it up to this height over the foot, so a walker cannot jump onto it, metres.")]
+        [SerializeField, Min(0f)] private float solidUpTo = DefaultSolidUpTo;
 
         [Header("Drawing")]
         [SerializeField] private Material material;
@@ -180,15 +186,30 @@ namespace Flora
         {
             foreach (var stem in stems)
             {
-                // Arms are above a walker's head; only columns from the ground stand in the way.
-                if (stem.NeckAt > 0f) continue;
-                var body = DetailPart(cactus, ColumnName);
-                body.transform.localPosition = (stem.Base + stem.Top) * Half;
-                body.transform.localRotation = Quaternion.FromToRotation(Vector3.up, stem.Top - stem.Base);
-                var capsule = body.AddComponent<CapsuleCollider>();
-                capsule.radius = stem.Radius;
-                capsule.height = Vector3.Distance(stem.Base, stem.Top);
+                var axis = stem.Axis;
+                var start = 0;
+                while (start < axis.Count - 1)
+                {
+                    var end = start + 1;
+                    while (end < axis.Count - 1 && Vector3.Distance(axis[start], axis[end + 1]) <= ColliderPiece) end++;
+                    AddCapsule(cactus, axis[start], axis[end], stem.Radius);
+                    start = end;
+                }
+
+                var top = axis[axis.Count - 1];
+                if (top.y < solidUpTo) AddCapsule(cactus, top, new Vector3(top.x, solidUpTo, top.z), stem.Radius);
             }
+        }
+
+        private void AddCapsule(GameObject cactus, Vector3 from, Vector3 to, float radius)
+        {
+            var body = DetailPart(cactus, ColumnName);
+            body.transform.localPosition = (from + to) * Half;
+            body.transform.localRotation = Quaternion.FromToRotation(Vector3.up, to - from);
+            var capsule = body.AddComponent<CapsuleCollider>();
+            capsule.radius = radius;
+            // A capsule's height counts its round ends, so the pieces overlap by a radius at each joint.
+            capsule.height = Vector3.Distance(from, to) + radius + radius;
         }
 
         private Rect Area()
