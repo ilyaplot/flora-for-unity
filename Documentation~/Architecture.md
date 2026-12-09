@@ -1,0 +1,57 @@
+# Flora architecture
+
+Flora is a vegetation package for any Unity URP game. A game is one of its users: nothing in the package knows a
+game's species, paths or numbers. This page is the contract every change to the package follows. Read it before
+writing code for a new plant type or for the shared parts.
+
+## Two layers
+
+**Shared parts** (`Runtime/Common`, `Runtime/Wind`, `Runtime/Touch`, `Runtime/Culling`) are written once and used
+by every plant type.
+
+| Part | Where | What it does |
+|---|---|---|
+| Wind and gusts | `Wind/FloraWind.cs`, `Wind/Shaders/FloraWind.hlsl` | One wind for the scene, read by shaders from global values |
+| Pushes | `FloraWind.Push`, `Wind/Shaders/FloraPush.compute` | Plants lean away from a point and swing back; a spring field on the GPU |
+| Touch | `Touch/FloraToucher.cs` | Plants part under a character; touch and landing events |
+| Patch and place noise | `Common/Shaders/FloraNoise.hlsl` | Dry and dark patches shared with the grass; lush and poor places |
+| Lighting | `Common/Shaders/FloraFoliageLighting.hlsl` | Wrapped sun, soft shadows, sky light, small highlight, light through thin leaves, grass patches |
+| Detail fade | `Common/Shaders/FloraDetailFade.hlsl` | Far plants lose small detail so they do not flicker |
+| Shadow and depth | `Common/Shaders/FloraFoliageDepth.hlsl` | Shadow caster position, depth-normals |
+| Occlusion | `Culling/HiZGenerator.compute` | Depth pyramid for GPU occlusion culling |
+| Placement, GPU culling, levels of detail, far impostors | being moved out of `Bushes` into `Common` | One way to scatter plants on a terrain and draw only what the camera sees |
+
+**A plant type** (`Runtime/<Type>/`, e.g. `Bushes`) adds only what makes it that type:
+
+1. **Shape**: a serializable class of numbers (`BushShape`). A user makes a new species by changing numbers, never
+   code. New numbers get defaults that leave existing species unchanged.
+2. **Builder**: builds the mesh from the shape once, at build time (`BushMeshBuilder`, `BushLeafLayout`). Anything
+   that can be worked out once — layout, separation, checks — is worked out here, not per frame.
+3. **Component**: places and draws the plants through the shared placement and culling (`FloraBushes`).
+4. **Shader** `Flora/<Type>`: the surface only — colour, normal, gloss, translucency — and the vertex motion from the
+   shared wind and pushes. It lights the surface with `FloraLightFoliage`, fades detail with `FloraDetailFade` and
+   casts shadows with `FloraFoliageDepth.hlsl`.
+
+## Rules
+
+- **No copies.** A function, constant or pass that two plant types need lives in the shared parts. If a shared part
+  lacks something, extend it there and keep its other users unchanged on screen. `SharedShadingTests` fails when a
+  plant shader lights, shadows or occludes on its own.
+- **One owner for a shared part at a time.** Changes to `Runtime/Common` are agreed with the package's maintainer
+  before they are written, so two people do not generalize the same code two ways.
+- **No third-party scans in the package.** Textures come from the user through the material.
+- **Budget.** A plant type with a typical scatter costs at most 10 % of the frame rate of the scene it joins;
+  every type is visible out to 300 m and does not flicker in motion.
+- **Code.** Namespace `Flora`; assemblies `Flora` and `Flora.Editor`; tests in `Tests/Editor`. No single-letter
+  names, no magic numbers, at most 400 lines per file, one responsibility per class. Code, comments and docs in
+  English.
+- **Docs.** A new plant type gets `Feature_<Type>.md`, linked from `Features_Overview.md` and `README.md`, and a line
+  in `CHANGELOG.md`.
+
+## Adding a plant type
+
+1. Check the shared parts first; write down what the new type needs that they do not give.
+2. Agree the shared changes, if any, with the maintainer; make them first, with the existing types unchanged.
+3. Write Shape, Builder, Component and the surface shader in `Runtime/<Type>/`.
+4. Tests for the builder and the shape; `SharedShadingTests` stays green.
+5. `Feature_<Type>.md`, links, changelog.
