@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Shared foliage shading in `Runtime/Common/Shaders`: `FloraFoliageLighting.hlsl` (wrapped sun, soft shadows, sky light, small highlight, light through thin leaves, grass colour patches), `FloraDetailFade.hlsl` and `FloraFoliageDepth.hlsl` (shadow caster position, depth-normals). Every plant type lights itself with them; `Flora/Bush` already does, unchanged on screen.
+- `BushShape`: leaf stalks, rounder leaves, narrower young leaves; leaves are turned apart when the tuft is built so they never pass through each other. `Flora/Bush`: pale stripes in bunches, a coloured underside and a pearly sheen.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

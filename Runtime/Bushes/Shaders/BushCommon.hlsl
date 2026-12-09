@@ -6,6 +6,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Wind/Shaders/FloraWind.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraNoise.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraDetailFade.hlsl"
 #include "BushInstance.hlsl"
 
 TEXTURE2D(_BaseMap);
@@ -126,7 +127,7 @@ float BushPlace(float3 tuftPosition)
 // 0 near the camera, 1 where a tuft is drawn as one even shape without the detail of single leaves.
 float BushDetailFade(float3 tuftPosition)
 {
-    return smoothstep(_DetailFadeStart, _DetailFadeEnd, distance(tuftPosition, _WorldSpaceCameraPos));
+    return FloraDetailFade(tuftPosition, _DetailFadeStart, _DetailFadeEnd);
 }
 
 // Called by UNITY_SETUP_INSTANCE_ID: places this copy of the mesh on its tuft and shrinks far tufts away.
