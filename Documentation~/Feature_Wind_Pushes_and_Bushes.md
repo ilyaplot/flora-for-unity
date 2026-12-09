@@ -42,6 +42,15 @@ No two tufts are alike. Every leaf of every tuft gets its own turn, length and l
 
 Far away a tuft loses detail between `_DetailFadeStart` and `_DetailFadeEnd`: the texture, veins, highlight, light through the leaves and flutter fade out, and the tuft shades as one round shape with its average self-shadow, so far tufts do not shimmer.
 
+### Grass tufts
+
+The same component draws a bunchgrass: a fountain of hundreds of thin blades from one point with flower spikes above it.
+
+- Set `leafCount` to a few hundred, `leafWidth` to a few millimetres and turn `untangle` off. Untangling turns crossing leaves apart when the tuft is built; thin blades cross unseen, and for hundreds of them the check would take seconds.
+- `BushShape.spikes` adds flower spikes: a bare stem (`stemWidth`) with a narrow head on top (`headLength`, `headWidth`), as tall as `height` times the tuft and leaning out up to `lean` of the way the outer leaves do. They sway `_SpikeSway` times as far as the leaves and have their own colour (`_SpikeColor`, the stem takes `_StalkColor`).
+- `_DeadShare` of the blades are old and grey all along (`_DeadColor`). Far away every blade takes the average colour instead, so the tuft does not flicker.
+- `FloraBushes.Levels` sets how finely each of the four detail levels is built: rows along a leaf, vertices across it (2 a flat strip, 3 folded along the midrib), which leaves are kept (`leafStep`), how much wider they get (`widthBoost`) and whether spikes are drawn. The defaults are the rosette levels above. A grass tuft needs few rows near and keeps only every few blades, wider, far away; its spikes are left out where their stems would be thinner than a pixel.
+
 ## Touch
 
 Put `FloraToucher` on a character. Every frame it pushes the plants under its feet. When the character walks into a tuft it raises `Touched` (a C# event and a UnityEvent) once per entry, with the tuft, its position and the character's velocity, so a rustle sound can be louder for a faster step. A character above a tuft's top does not touch it. When a fall ends faster than Landing Speed it pushes everything around with hold and spread, scaled by how hard the landing was, and raises `Landed`.
@@ -58,6 +67,6 @@ wind.Push(impactPoint, radius: 4f, strength: 0.5f, holdSeconds: 0.5f, spreadSeco
 
 ## Files
 - [Runtime/Wind/FloraWind.cs](../Runtime/Wind/FloraWind.cs), [FloraPushField.cs](../Runtime/Wind/FloraPushField.cs), [Shaders/FloraWind.hlsl](../Runtime/Wind/Shaders/FloraWind.hlsl), [Shaders/FloraPush.compute](../Runtime/Wind/Shaders/FloraPush.compute)
-- [Runtime/Bushes/FloraBushes.cs](../Runtime/Bushes/FloraBushes.cs), [BushMeshBuilder.cs](../Runtime/Bushes/BushMeshBuilder.cs), [BushScatter.cs](../Runtime/Bushes/BushScatter.cs), [Shaders/Bush.shader](../Runtime/Bushes/Shaders/Bush.shader)
+- [Runtime/Bushes/FloraBushes.cs](../Runtime/Bushes/FloraBushes.cs), [BushMeshBuilder.cs](../Runtime/Bushes/BushMeshBuilder.cs), [BushScatter.cs](../Runtime/Bushes/BushScatter.cs), [Shaders/Bush.shader](../Runtime/Bushes/Shaders/Bush.shader), [BushSpikes.cs](../Runtime/Bushes/BushSpikes.cs), [BushLevels.cs](../Runtime/Bushes/BushLevels.cs)
 - [Runtime/Touch/FloraToucher.cs](../Runtime/Touch/FloraToucher.cs)
 - [Runtime/Common/Shaders/FloraNoise.hlsl](../Runtime/Common/Shaders/FloraNoise.hlsl): the colour patch noise grass and tufts share
