@@ -13,6 +13,7 @@ struct DepthAttributes
     float4 positionOS : POSITION;
     float3 normalOS : NORMAL;
     float2 bendUv : TEXCOORD1;
+    float4 lod : TEXCOORD2;
     half4 color : COLOR;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
@@ -27,10 +28,13 @@ float3 BentPosition(DepthAttributes input, out float3 normalWS)
 {
     BushInstance tuft = CurrentBush();
     float3 normalOS = input.normalOS;
-    float3 positionOS = VaryLeaf(input.positionOS.xyz, normalOS, input.bendUv.y, tuft);
+    float3 thinnedOS = input.positionOS.xyz;
+    float kept = ThinLeaf(thinnedOS, input.lod, tuft);
+    float3 positionOS = VaryLeaf(thinnedOS, normalOS, input.bendUv.y, tuft);
     float3 positionWS = TransformObjectToWorld(positionOS);
     normalWS = TransformObjectToWorldNormal(normalOS);
-    return BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, BushIsSpike(input.color.a), tuft);
+    positionWS = BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, BushIsSpike(input.color.a), tuft);
+    return lerp(tuft.position, positionWS, kept);
 }
 
 DepthVaryings DepthVertex(DepthAttributes input)

@@ -31,6 +31,8 @@ namespace Flora
 
         private static readonly int TuftHeightId = Shader.PropertyToID("_TuftHeight");
 
+        private static readonly int LeafCountId = Shader.PropertyToID("_LeafCount");
+
         [SerializeField] private BushShape shape = new BushShape();
         [SerializeField] private BushScatterSettings scatter = new BushScatterSettings();
 
@@ -135,6 +137,7 @@ namespace Flora
             var camera = viewer != null ? viewer : Camera.main;
             if (gpu == null || camera == null || material == null) return;
             material.SetFloat(TuftHeightId, shape.height);
+            material.SetFloat(LeafCountId, shape.PlannedLeaves);
             var settings = new BushDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
                 shadowLevels, shape.BoundingRadius, shape.height * TuftMiddleShare);
             gpu.Draw(camera, settings, material, drawBounds, gameObject.layer);

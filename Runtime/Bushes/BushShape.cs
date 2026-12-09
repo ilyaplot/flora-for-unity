@@ -127,6 +127,9 @@ namespace Flora
             litter?.Validate();
         }
 
+        /// <summary>How many leaves, fallen blades and flower spikes one tuft is planned with.</summary>
+        public int PlannedLeaves => leafCount + (HasLitter ? litter.count : 0) + (HasSpikes ? spikes.count : 0);
+
         /// <summary>True when old blades lie around the tuft's base.</summary>
         public bool HasLitter => litter != null && litter.count > 0;
 

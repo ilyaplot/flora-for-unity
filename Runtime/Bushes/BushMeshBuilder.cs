@@ -58,6 +58,9 @@ namespace Flora
         private readonly List<Vector3> positions = new List<Vector3>();
         private readonly List<Vector2> leafUvs = new List<Vector2>();
         private readonly List<Vector2> bendUvs = new List<Vector2>();
+        // xyz - from the leaf's midrib to the vertex, along which far leaves are widened; w - the leaf's place in the
+        // order far tufts drop leaves in (FloraLod.hlsl).
+        private readonly List<Vector4> lodData = new List<Vector4>();
         private readonly List<Color> colors = new List<Color>();
         private readonly List<int[]> submeshes = new List<int[]>();
         private readonly List<int> indices = new List<int>();
@@ -80,12 +83,13 @@ namespace Flora
             indices.Clear();
             var spikeShape = shape.HasSpikes ? shape.spikes.StemShape(shape) : null;
             var litterShape = shape.HasLitter ? shape.litter.LyingShape(shape) : null;
+            var ranks = BushLodOrder.Ranks(leaves.Length);
             for (var index = 0; index < leaves.Length; index += detail.LeafStep)
             {
                 var leaf = leaves[index];
-                if (leaf.Kind == LeafKind.Leaf) AddLeaf(shape, leaf, detail);
-                else if (leaf.Kind == LeafKind.Litter) AddLeaf(litterShape, leaf, detail);
-                else if (detail.Spikes) AddLeaf(spikeShape, leaf, detail);
+                if (leaf.Kind == LeafKind.Leaf) AddLeaf(shape, leaf, detail, ranks[index]);
+                else if (leaf.Kind == LeafKind.Litter) AddLeaf(litterShape, leaf, detail, ranks[index]);
+                else if (detail.Spikes) AddLeaf(spikeShape, leaf, detail, ranks[index]);
             }
             submeshes.Add(indices.ToArray());
         }
@@ -97,6 +101,7 @@ namespace Flora
             mesh.SetVertices(positions);
             mesh.SetUVs(0, leafUvs);
             mesh.SetUVs(1, bendUvs);
+            mesh.SetUVs(2, lodData);
             mesh.SetColors(colors);
             mesh.subMeshCount = submeshes.Count;
             for (var index = 0; index < submeshes.Count; index++)
@@ -107,7 +112,7 @@ namespace Flora
             return mesh;
         }
 
-        private void AddLeaf(BushShape shape, LeafPlan leaf, BushDetail detail)
+        private void AddLeaf(BushShape shape, LeafPlan leaf, BushDetail detail, float lodRank)
         {
             var outward = new Vector3(Mathf.Cos(leaf.Yaw), 0f, Mathf.Sin(leaf.Yaw));
             var open = leaf.Openness;
@@ -123,7 +128,10 @@ namespace Flora
                 for (var column = 0; column < detail.Columns; column++)
                 {
                     var across = column / (float)(detail.Columns - 1);
-                    positions.Add(leafRow.PointAcross(shape, leaf, 2f * across - 1f));
+                    var point = leafRow.PointAcross(shape, leaf, 2f * across - 1f);
+                    positions.Add(point);
+                    var across = point - leafRow.PointAcross(shape, leaf, 0f);
+                    lodData.Add(new Vector4(across.x, across.y, across.z, lodRank));
                     leafUvs.Add(new Vector2(across, leafRow.BladeAlong));
                     bendUvs.Add(new Vector2(along, leaf.Random));
                     colors.Add(new Color(leaf.Random, shade, open, KindMark(leaf.Kind)));

@@ -7,6 +7,7 @@
 #include "Packages/com.ilyaplot.flora/Runtime/Wind/Shaders/FloraWind.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraNoise.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraDetailFade.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraLod.hlsl"
 #include "BushInstance.hlsl"
 
 TEXTURE2D(_BaseMap);
@@ -33,6 +34,10 @@ CBUFFER_START(UnityPerMaterial)
     half4 _DeadColor;
     half _DeadShare;
     float _SpikeSway;
+    float _LeafCount;
+    float _LodFullDetailEnd;
+    float _LodLeastDetailStart;
+    float _LodLeastShare;
     half _Underside;
     half _Stripes;
     half _StripeWidth;
@@ -198,6 +203,16 @@ float3 PushAnchor(float3 positionWS, BushInstance tuft)
 // The vertex colour's alpha tells the parts of a tuft apart: 1 a leaf, 0.5 a fallen blade, 0 a flower spike.
 half BushIsSpike(half mark) { return mark < 0.25 ? 1.0 : 0.0; }
 half BushIsLitter(half mark) { return abs(mark - 0.5) < 0.25 ? 1.0 : 0.0; }
+
+// Far away a tuft draws fewer leaves, each wider so it keeps its volume and colour (FloraLod.hlsl). lod.xyz - from the
+// leaf's midrib to the vertex; lod.w - the leaf's place in the order leaves are dropped in. Returns 0 for a leaf left
+// out at this distance: its vertices go to the tuft's root.
+float ThinLeaf(inout float3 positionOS, float4 lod, BushInstance tuft)
+{
+    float share = FloraLodShare(tuft.position, _LodFullDetailEnd, _LodLeastDetailStart, _LodLeastShare);
+    positionOS += lod.xyz * (1.0 / share - 1.0);
+    return FloraLodKeeps(lod.w, _LeafCount, share) ? 1.0 : 0.0;
+}
 
 // Moves a leaf vertex with the wind and the pushes. along - 0 at the leaf base, 1 at its tip; leafRandom - 0..1;
 // spike - 1 on a flower spike, which sways more than the leaves and goes on bending above the tuft's height.
