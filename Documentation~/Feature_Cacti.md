@@ -6,7 +6,7 @@ The type is meant for rare, large plants, a few dozen in a scene. Each cactus is
 
 ## How a cactus is grown
 
-`CactusShape` holds the numbers. Each cactus on the ground has its own height between `CactusScatterSettings.minHeight` and `maxHeight`, and grows from the shape once, when the scene is built:
+`CactusShape` holds the numbers. Each cactus on the ground has its own height, `minScale` to `maxScale` of `height` (`FloraScatterSettings`), and grows from the shape once, when the scene is built:
 
 1. **Columns.** `columns` columns rise from inside a circle of `columnSpread`. They start 0.3 m under the foot, so a slope leaves no gap under them. A lone column leans anywhere from upright to `columnLean`. A cluster's columns all lean out and turn up along an arc of `columnBend`. The other columns of a cluster end between `shortestColumn` and the full height. Stems differ in thickness by `thicknessVariation`.
 2. **Arms.** A cactus taller than `armsFromHeight` grows arms on its first column: `fewestArms` when it has just grown them and up to `arms` when it is full-grown. They leave between `armLowest` and `armHighest` of the height, all round the column, rise by `armRise`, go out to `armReach` and turn up along an arc of `armBend`. Their tops end between `armTopLowest` and `armTopHighest`. An arm is `armThickness` of the column and thinner at the neck where it leaves it. `armVariety` makes each arm's reach, bend, rise and thickness unlike the others'. With `armBranching`, old arms grow an arm of their own, out to another side.
@@ -40,8 +40,8 @@ Cacti do not sway and do not give way. With `colliders` on, `CactusColliders` ma
 
 ## Placement
 
-`CactusScatterSettings` puts up to `count` cacti in the square, no two closer than `spacing`. `clearing` leaves a circle free, and `keepAwayFrom` points at another `FloraCacti` whose cacti the new ones keep the spacing from too, so two kinds can share an area. The cacti stand on the `terrain` given, or at the object's height without one.
+Cacti are laid out by the shared `FloraScatter` with `alone` on: up to `groupCount` cacti in the square, no two closer than `spacing`. Every cactus grows from its own number, `FloraInstance.Variant`. `clearing` leaves a circle free, and `keepAwayFrom` points at another `FloraCacti` whose cacti the new ones keep the spacing from too, so two kinds can share an area. The cacti stand on the `terrain` given, or at the object's height without one.
 
 ## Tests
 
-`CactusGrowthTests` checks the shape's limits, repeatable growth, arms by age, arms that start on their stem, clusters and crooked axes. `CactusBuildTests` checks the mesh parts and what the shader reads from the mesh, the skin texture, placement and the colliders.
+`CactusGrowthTests` checks the shape's limits, repeatable growth, arms by age, arms that start on their stem, clusters and crooked axes. `CactusBuildTests` checks the mesh parts and what the shader reads from the mesh, the skin texture and the colliders. `AloneScatterTests` checks the shared scatter's one-by-one layout the cacti stand in.
