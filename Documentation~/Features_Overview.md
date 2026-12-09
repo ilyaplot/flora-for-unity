@@ -34,6 +34,9 @@ Purpose: High-level map of the GPU grass system so readers can find the right de
 ## Wind, pushes and leafy tufts
 The shared wind, pushes from footsteps and impacts, the leafy tuft generator and the touch events are in [Feature_Wind_Pushes_and_Bushes.md](Feature_Wind_Pushes_and_Bushes.md).
 
+## Trees and branchy bushes
+Trees, branchy bushes and forking desert trees grown in code from numbers, with wind, pushes, detail levels and far pictures, are in [Feature_Trees.md](Feature_Trees.md).
+
 ## Quick Success Checklist
 - Depth Texture enabled in URP Renderer Data.
 - GrassRenderer attached with compute shaders, material, terrain, and camera assigned.

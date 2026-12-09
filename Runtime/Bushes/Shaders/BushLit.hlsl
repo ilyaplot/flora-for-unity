@@ -62,7 +62,7 @@ Varyings LitVertex(Attributes input)
 {
     Varyings output = (Varyings)0;
     UNITY_SETUP_INSTANCE_ID(input);
-    BushInstance tuft = CurrentBush();
+    FloraInstance tuft = FloraCurrentInstance();
 
     float3 normalOS = input.normalOS;
     float3 positionOS = VaryLeaf(input.positionOS.xyz, normalOS, input.bendUv.y, tuft);

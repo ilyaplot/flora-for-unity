@@ -7,7 +7,7 @@
 #include "Packages/com.ilyaplot.flora/Runtime/Wind/Shaders/FloraWind.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraNoise.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraDetailFade.hlsl"
-#include "BushInstance.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraInstancing.hlsl"
 
 TEXTURE2D(_BaseMap);
 SAMPLER(sampler_BaseMap);
@@ -72,13 +72,6 @@ CBUFFER_START(UnityPerMaterial)
     float _PushFlutter;
 CBUFFER_END
 
-StructuredBuffer<BushInstance> _Instances;
-StructuredBuffer<uint> _Visible;
-uint _VisibleOffset;
-float _MaxDistance;
-float _FadeDistance;
-
-#define BUSH_MIN_SCALE 0.0001
 #define BUSH_TWO_PI 6.28318530718
 #define BUSH_SWAY_CALM_SHARE 0.4
 #define BUSH_FLUTTER_CALM_SHARE 0.3
@@ -105,18 +98,6 @@ float _FadeDistance;
 // A push is read once per leaf, this share of the tuft's height out from its centre along the leaf.
 #define BUSH_PUSH_ANCHOR_SHARE 0.5
 
-BushInstance CurrentBush()
-{
-    #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
-        return _Instances[_Visible[_VisibleOffset + unity_InstanceID]];
-    #else
-        BushInstance none = (BushInstance)0;
-        none.scale = 1;
-        none.heightScale = 1;
-        return none;
-    #endif
-}
-
 // -1 where tufts grow poor (low, spread, more old leaves), 1 where they grow lush, at full Place Variation.
 float BushPlace(float3 tuftPosition)
 {
@@ -134,34 +115,16 @@ float BushDetailFade(float3 tuftPosition)
 void setup()
 {
     #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
-        BushInstance tuft = CurrentBush();
-        float fade = saturate((_MaxDistance - length(tuft.position - _WorldSpaceCameraPos)) / max(_FadeDistance, BUSH_MIN_SCALE));
-        float scale = max(tuft.scale * fade, BUSH_MIN_SCALE);
+        FloraInstance tuft = FloraCurrentInstance();
+        float scale = FloraShrunkScale(tuft);
         float height = scale * tuft.heightScale * (1.0 + BushPlace(tuft.position) * BUSH_PLACE_HEIGHT);
-        float cosine = cos(tuft.yaw);
-        float sine = sin(tuft.yaw);
-        float3 position = tuft.position;
-
-        unity_ObjectToWorld = float4x4(
-            cosine * scale, 0, sine * scale, position.x,
-            0, height, 0, position.y,
-            -sine * scale, 0, cosine * scale, position.z,
-            0, 0, 0, 1);
-
-        float3 inverseRow0 = float3(cosine, 0, -sine) / scale;
-        float3 inverseRow1 = float3(0, 1, 0) / height;
-        float3 inverseRow2 = float3(sine, 0, cosine) / scale;
-        unity_WorldToObject = float4x4(
-            inverseRow0, -dot(inverseRow0, position),
-            inverseRow1, -dot(inverseRow1, position),
-            inverseRow2, -dot(inverseRow2, position),
-            0, 0, 0, 1);
+        FloraPlaceInstance(tuft, scale, height);
     #endif
 }
 
 // Every tuft is built from a few meshes; this makes each of its leaves its own: a little turned about the tuft's axis,
 // longer or shorter, leaning out or standing up. Works in the tuft's own space, before it is placed.
-float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, BushInstance tuft)
+float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, FloraInstance tuft)
 {
     float leafSeed = leafRandom * BUSH_LEAF_SEED_SCALE + tuft.tint * BUSH_TUFT_SEED_SCALE;
     float turn = (FloraHash21(float2(leafSeed, BUSH_TURN_SALT)) - 0.5) * BUSH_LEAF_TURN * _LeafVariation;
@@ -173,7 +136,7 @@ float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, Bush
     float sine = sin(turn);
     float2 across = float2(positionOS.x * cosine - positionOS.z * sine, positionOS.x * sine + positionOS.z * cosine);
     float spreadScale = lengthScale * (1.0 + lean);
-    float heightScale = lengthScale * max(1.0 - lean * BUSH_LEAN_DROP_SHARE, BUSH_MIN_SCALE);
+    float heightScale = lengthScale * max(1.0 - lean * BUSH_LEAN_DROP_SHARE, FLORA_MIN_SCALE);
 
     float2 normalAcross = float2(normalOS.x * cosine - normalOS.z * sine, normalOS.x * sine + normalOS.z * cosine);
     normalOS = normalize(float3(normalAcross.x / spreadScale, normalOS.y / heightScale, normalAcross.y / spreadScale));
@@ -182,17 +145,17 @@ float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, Bush
 
 // Where a leaf reads the push: out from the tuft's centre in the leaf's direction. Every vertex of the leaf reads
 // almost the same point, so the leaf leans as a whole, the way it does in the wind, and is not stretched.
-float3 PushAnchor(float3 positionWS, BushInstance tuft)
+float3 PushAnchor(float3 positionWS, FloraInstance tuft)
 {
     float2 outward = positionWS.xz - tuft.position.xz;
     float reach = length(outward);
-    float2 direction = reach > BUSH_MIN_SCALE ? outward / reach : float2(0, 0);
+    float2 direction = reach > FLORA_MIN_SCALE ? outward / reach : float2(0, 0);
     float anchorReach = _TuftHeight * tuft.scale * BUSH_PUSH_ANCHOR_SHARE;
     return float3(tuft.position.x + direction.x * anchorReach, tuft.position.y, tuft.position.z + direction.y * anchorReach);
 }
 
 // Moves a leaf vertex with the wind and the pushes. along - 0 at the leaf base, 1 at its tip; leafRandom - 0..1.
-float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float along, float leafRandom, BushInstance tuft)
+float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float along, float leafRandom, FloraInstance tuft)
 {
     float heightShare = saturate(positionOS.y / _TuftHeight);
     float bend = heightShare * heightShare;
@@ -206,7 +169,7 @@ float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float alo
     float2 push = pushLean * max(bend, along * along);
     float2 offset = lean + push;
     // Leaves keep their length: what moves sideways drops a little.
-    float drop = dot(offset, offset) / max(2.0 * _TuftHeight * tuft.scale * tuft.heightScale, BUSH_MIN_SCALE);
+    float drop = dot(offset, offset) / max(2.0 * _TuftHeight * tuft.scale * tuft.heightScale, FLORA_MIN_SCALE);
 
     // Pushed leaves tremble, as they do when something brushes through them.
     float flutterAmount = _FlutterAmount * (BUSH_FLUTTER_CALM_SHARE + gust) + length(pushLean) * _PushFlutter;
