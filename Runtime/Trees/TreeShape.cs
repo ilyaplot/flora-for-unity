@@ -1,0 +1,152 @@
+using System;
+using UnityEngine;
+
+namespace Flora
+{
+    /// <summary>
+    /// What one kind of tree or branchy bush looks like. Stems rise from the ground; every axis grows child axes along
+    /// its upper part, for a few orders; the last axes end in clusters of leaves. The same numbers build a broad oak
+    /// (one stem, side limbs, leaf cards), a dense bush (many leaning stems, low) and a Joshua tree (children only at
+    /// the tip, so axes fork; stiff blades radiating from each tip). Every tree of a kind is grown from these numbers
+    /// with its own seed.
+    /// </summary>
+    [Serializable]
+    public sealed class TreeShape
+    {
+        private const float DefaultHeight = 11f;
+        private const float DefaultStemShare = 0.4f;
+        private const float DefaultStemRadius = 0.32f;
+        private const float DefaultStemLean = 4f;
+        private const int DefaultOrders = 3;
+        private const int DefaultChildren = 6;
+        private const float DefaultChildStart = 0.3f;
+        private const float DefaultChildLength = 0.6f;
+        private const float DefaultChildAngle = 55f;
+        private const float DefaultChildRadius = 0.55f;
+        private const float DefaultTaper = 0.75f;
+        private const float DefaultRise = 0.15f;
+        private const float DefaultCrooked = 0.35f;
+        private const float DefaultCrownWidth = 0.75f;
+        private const float DefaultClusterRadius = 0.7f;
+        private const int DefaultLeavesPerCluster = 9;
+        private const float DefaultLeafLength = 0.55f;
+        private const float DefaultLeafWidth = 0.55f;
+        private const float DefaultLeafFacing = 1f;
+        private const float DefaultClusterCone = 180f;
+        private const float DefaultLeafyShare = 0.45f;
+        private const float MinSize = 0.05f;
+        private const float MinRadius = 0.005f;
+        private const int MaxStems = 12;
+        private const int MaxOrders = 4;
+        private const int MaxChildren = 12;
+        private const int MaxLeavesPerCluster = 64;
+        private const float MaxAngle = 120f;
+        private const float MaxLean = 80f;
+        private const float MaxCone = 360f;
+
+        [Tooltip("Height of the tallest stem's top, metres, before branches spread it.")]
+        [Min(MinSize)] public float height = DefaultHeight;
+
+        [Tooltip("Stems from the ground: 1 for a tree, several for a bush.")]
+        [Range(1, MaxStems)] public int stems = 1;
+
+        [Tooltip("How far stems lean out from vertical, degrees; every stem leans its own way.")]
+        [Range(0f, MaxLean)] public float stemLean = DefaultStemLean;
+
+        [Tooltip("Share of the height where the bare stem ends and the first children may start.")]
+        [Range(0f, 1f)] public float childStart = DefaultChildStart;
+
+        [Tooltip("Share of the height the stem keeps going as the leader; 1 - straight to the top, low - it splits into limbs.")]
+        [Range(MinSize, 1f)] public float stemShare = DefaultStemShare;
+
+        [Tooltip("Stem radius at the ground, metres.")]
+        [Min(MinRadius)] public float stemRadius = DefaultStemRadius;
+
+        [Tooltip("Orders of branches: 1 - limbs off the stem only, 3 - limbs, branches and twigs.")]
+        [Range(1, MaxOrders)] public int orders = DefaultOrders;
+
+        [Tooltip("Children grown by every axis.")]
+        [Range(1, MaxChildren)] public int children = DefaultChildren;
+
+        [Tooltip("Children only at the axis tip (1) - a fork, as in a Joshua tree; 0 - spread along the whole axis.")]
+        [Range(0f, 1f)] public float forkAtTip;
+
+        [Tooltip("Child length as a share of the parent axis length.")]
+        [Range(MinSize, 1.5f)] public float childLength = DefaultChildLength;
+
+        [Tooltip("Angle between a child and its parent, degrees.")]
+        [Range(0f, MaxAngle)] public float childAngle = DefaultChildAngle;
+
+        [Tooltip("Child radius at its base as a share of the parent radius where it starts.")]
+        [Range(MinSize, 1f)] public float childRadius = DefaultChildRadius;
+
+        [Tooltip("How much thinner an axis is at its tip than at its base: 0 not at all, 1 to a point.")]
+        [Range(0f, 1f)] public float taper = DefaultTaper;
+
+        [Tooltip("How far axes curve towards the sky (above 0) or droop under their weight (below 0) along their length.")]
+        [Range(-1f, 1f)] public float rise = DefaultRise;
+
+        [Tooltip("How crooked axes are: 0 straight, 1 gnarled.")]
+        [Range(0f, 1f)] public float crooked = DefaultCrooked;
+
+        [Tooltip("Crown width against the height: limbs are trimmed or stretched to fit it.")]
+        [Range(MinSize, 2f)] public float crownWidth = DefaultCrownWidth;
+
+        [Tooltip("Share of the outer axes' length that carries leaf clusters, from the tip back.")]
+        [Range(0f, 1f)] public float leafyShare = DefaultLeafyShare;
+
+        [Tooltip("Radius of one leaf cluster, metres.")]
+        [Min(MinSize)] public float clusterRadius = DefaultClusterRadius;
+
+        [Tooltip("Leaf cards or blades in one cluster.")]
+        [Range(1, MaxLeavesPerCluster)] public int leavesPerCluster = DefaultLeavesPerCluster;
+
+        [Tooltip("Length of one leaf card or blade, metres.")]
+        [Min(MinSize * MinSize)] public float leafLength = DefaultLeafLength;
+
+        [Tooltip("Width of one leaf card or blade, metres.")]
+        [Min(MinSize * MinSize)] public float leafWidth = DefaultLeafWidth;
+
+        [Tooltip("1 - leaf cards face out of the cluster (broad leaves); 0 - blades point out of it like spikes.")]
+        [Range(0f, 1f)] public float leafFacing = DefaultLeafFacing;
+
+        [Tooltip("Around the axis tip, how wide the leaves spread, degrees: 360 a ball, 120 a tuft pointing on.")]
+        [Range(0f, MaxCone)] public float clusterCone = DefaultClusterCone;
+
+        /// <summary>Throws when a number cannot make a tree, so a typo shows up at once and not as an empty grove.</summary>
+        public void Validate()
+        {
+            Require(height >= MinSize, nameof(height), height);
+            Require(stems >= 1 && stems <= MaxStems, nameof(stems), stems);
+            Require(stemLean >= 0f && stemLean <= MaxLean, nameof(stemLean), stemLean);
+            Require(childStart >= 0f && childStart <= 1f, nameof(childStart), childStart);
+            Require(stemShare >= MinSize && stemShare <= 1f, nameof(stemShare), stemShare);
+            Require(stemRadius >= MinRadius, nameof(stemRadius), stemRadius);
+            Require(orders >= 1 && orders <= MaxOrders, nameof(orders), orders);
+            Require(children >= 1 && children <= MaxChildren, nameof(children), children);
+            Require(forkAtTip >= 0f && forkAtTip <= 1f, nameof(forkAtTip), forkAtTip);
+            Require(childLength >= MinSize, nameof(childLength), childLength);
+            Require(childAngle >= 0f && childAngle <= MaxAngle, nameof(childAngle), childAngle);
+            Require(childRadius >= MinSize && childRadius <= 1f, nameof(childRadius), childRadius);
+            Require(taper >= 0f && taper <= 1f, nameof(taper), taper);
+            Require(rise >= -1f && rise <= 1f, nameof(rise), rise);
+            Require(crooked >= 0f && crooked <= 1f, nameof(crooked), crooked);
+            Require(crownWidth >= MinSize, nameof(crownWidth), crownWidth);
+            Require(leafyShare >= 0f && leafyShare <= 1f, nameof(leafyShare), leafyShare);
+            Require(clusterRadius >= MinSize, nameof(clusterRadius), clusterRadius);
+            Require(leavesPerCluster >= 1 && leavesPerCluster <= MaxLeavesPerCluster, nameof(leavesPerCluster), leavesPerCluster);
+            Require(leafLength > 0f, nameof(leafLength), leafLength);
+            Require(leafWidth > 0f, nameof(leafWidth), leafWidth);
+            Require(leafFacing >= 0f && leafFacing <= 1f, nameof(leafFacing), leafFacing);
+            Require(clusterCone >= 0f && clusterCone <= MaxCone, nameof(clusterCone), clusterCone);
+        }
+
+        /// <summary>How far from the base a tree of this shape reaches at most, for culling.</summary>
+        public float BoundingRadius => height * Mathf.Max(1f, crownWidth) + clusterRadius;
+
+        private static void Require(bool valid, string name, object value)
+        {
+            if (!valid) throw new ArgumentOutOfRangeException(name, value, $"Tree shape: {name} is out of range.");
+        }
+    }
+}
