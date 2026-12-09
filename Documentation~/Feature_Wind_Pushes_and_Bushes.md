@@ -49,7 +49,27 @@ The same component draws a bunchgrass: a fountain of hundreds of thin blades fro
 - Set `leafCount` to a few hundred, `leafWidth` to a few millimetres and turn `untangle` off. Untangling turns crossing leaves apart when the tuft is built; thin blades cross unseen, and for hundreds of them the check would take seconds.
 - `BushShape.spikes` adds flower spikes: a bare stem (`stemWidth`) with a narrow head on top (`headLength`, `headWidth`), as tall as `height` times the tuft and leaning out up to `lean` of the way the outer leaves do. They sway `_SpikeSway` times as far as the leaves and have their own colour (`_SpikeColor`, the stem takes `_StalkColor`).
 - `_DeadShare` of the blades are old and grey all along (`_DeadColor`). Far away every blade takes the average colour instead, so the tuft does not flicker.
-- `FloraBushes.Levels` sets how finely each of the four detail levels is built: rows along a leaf, vertices across it (2 a flat strip, 3 folded along the midrib), which leaves are kept (`leafStep`), how much wider they get (`widthBoost`) and whether spikes are drawn. The defaults are the rosette levels above. A grass tuft needs few rows near and keeps only every few blades, wider, far away; its spikes are left out where their stems would be thinner than a pixel.
+- `FloraBushes.Levels` sets how finely each of the four detail levels is built: rows along a leaf, vertices across it (2 a flat strip, 3 folded along the midrib), which leaves are kept (`leafStep`), how much wider they get (`widthBoost`), whether spikes are drawn and what share of the blades the level holds (`keep`, see below). The defaults are the rosette levels above. Blades a centimetre wide need only 2 vertices across: a fold along them is not seen, and it doubles the triangles.
+
+A dense dome of fine blades, like a deergrass, is made by these numbers:
+
+- `outward` spreads the blades towards the rim: 0 evenly from upright in the middle to spread at the rim, 1 most of them arch out like a fountain.
+- `crown` is how wide the base is: outer blades leave it at that share of `spread` from the centre.
+- `arch` is how high the outer blades rise before they bend over, share of the height.
+- `rise` is how the blades leave the base: 0 each heads out for its tip at once (the arc of every older tuft), 1 they rise together like a sheaf and come down to their tips from above. In between, a dome.
+- `sweep` curves blades sideways, up to that many degrees, each its own way, so they cross instead of running out as straight rays.
+- `BushShape.litter` lays old blades on the ground around the base (`count`, `reach` as a share of `spread`, `height`). They take `_DeadColor`.
+
+Far away a tuft draws fewer blades, each wider, through the shared levels of detail (`FloraLod.hlsl`): all of them up to `_LodFullDetailEnd`, falling smoothly to `_LodLeastShare` of them at `_LodLeastDetailStart`. Blades are dropped in an order built with the tuft: the first ones already reach from the upright middle to the rim, so a far tuft keeps its whole silhouette and colour. `_LodLeastShare` 1, the default, never thins a tuft. A far detail level need not hold blades the shader would drop anyway: set its `keep` to the share drawn where that level starts.
+
+No two tufts side by side are alike when these `Flora/Bush` numbers are above 0 (all are 0 by default). Each tuft takes its own values from where it grows, and its shadow follows the same shape:
+
+- `_TuftLean` combs the blades one way, more at the top, up to that share of the height; direction and strength differ from tuft to tuft.
+- `_TuftLobes` raises one to three lobes around the tuft with hollows between them.
+- `_TuftFlatTop` flattens the top of some tufts.
+- `_LodgedShare` of the blades lie low, lodged, no further out than the others.
+
+Add `BushScatterSettings.heightVariation` for tufts of different heights.
 
 ## Touch
 
@@ -67,6 +87,6 @@ wind.Push(impactPoint, radius: 4f, strength: 0.5f, holdSeconds: 0.5f, spreadSeco
 
 ## Files
 - [Runtime/Wind/FloraWind.cs](../Runtime/Wind/FloraWind.cs), [FloraPushField.cs](../Runtime/Wind/FloraPushField.cs), [Shaders/FloraWind.hlsl](../Runtime/Wind/Shaders/FloraWind.hlsl), [Shaders/FloraPush.compute](../Runtime/Wind/Shaders/FloraPush.compute)
-- [Runtime/Bushes/FloraBushes.cs](../Runtime/Bushes/FloraBushes.cs), [BushMeshBuilder.cs](../Runtime/Bushes/BushMeshBuilder.cs), [BushScatter.cs](../Runtime/Bushes/BushScatter.cs), [Shaders/Bush.shader](../Runtime/Bushes/Shaders/Bush.shader), [BushSpikes.cs](../Runtime/Bushes/BushSpikes.cs), [BushLevels.cs](../Runtime/Bushes/BushLevels.cs)
+- [Runtime/Bushes/FloraBushes.cs](../Runtime/Bushes/FloraBushes.cs), [BushMeshBuilder.cs](../Runtime/Bushes/BushMeshBuilder.cs), [BushScatter.cs](../Runtime/Bushes/BushScatter.cs), [Shaders/Bush.shader](../Runtime/Bushes/Shaders/Bush.shader), [BushSpikes.cs](../Runtime/Bushes/BushSpikes.cs), [BushLitter.cs](../Runtime/Bushes/BushLitter.cs), [BushLevels.cs](../Runtime/Bushes/BushLevels.cs), [BushLeafSpine.cs](../Runtime/Bushes/BushLeafSpine.cs), [BushLodOrder.cs](../Runtime/Bushes/BushLodOrder.cs)
 - [Runtime/Touch/FloraToucher.cs](../Runtime/Touch/FloraToucher.cs)
 - [Runtime/Common/Shaders/FloraNoise.hlsl](../Runtime/Common/Shaders/FloraNoise.hlsl): the colour patch noise grass and tufts share
