@@ -58,6 +58,18 @@ Shader "Flora/Bush"
         _Dust ("Dust On Low Parts", Range(0, 1)) = 0
         _DustHeight ("Dust Reaches Up (m)", Float) = 0.25
 
+        [Header(Grass)]
+        _SpikeColor ("Flower Spike Colour", Color) = (0.62, 0.55, 0.45, 1)
+        _DeadShare ("Old Dead Blades, In Dead Leaf Colour", Range(0, 1)) = 0
+        _SpikeSway ("Spike Sway (times the leaves')", Range(1, 4)) = 1
+        [Header(Levels of detail)]
+        // Far tufts draw fewer leaves, each wider (FloraLod.hlsl); a least share of 1 never thins them.
+        _LodFullDetailEnd ("All Leaves Up To (m)", Float) = 5
+        _LodLeastDetailStart ("Fewest Leaves From (m)", Float) = 80
+        _LodLeastShare ("Fewest Leaves, Share", Range(0, 1)) = 1
+        // Set by FloraBushes every frame.
+        [HideInInspector] _LeafCount ("Leaves In A Tuft", Float) = 1
+
         [Header(Light)]
         _Wrap ("Soft Light", Range(0, 1)) = 0.5
         _ShadowSoftness ("Shadow Softness", Range(0, 1)) = 0.25
@@ -78,6 +90,11 @@ Shader "Flora/Bush"
 
         [Header(Motion)]
         _TuftHeight ("Tuft Height (m)", Float) = 0.5
+        [Header(Each tuft its own shape)]
+        _TuftLean ("Leans To One Side, Share Of Height", Range(0, 1)) = 0
+        _TuftLobes ("Lobes And Hollows Around", Range(0, 1)) = 0
+        _TuftFlatTop ("Flat Top", Range(0, 1)) = 0
+        _LodgedShare ("Leaves Lying Lodged, Share", Range(0, 0.5)) = 0
         _WindLean ("Lean In Gusts (m)", Float) = 0.035
         _SwayAmount ("Sway (m)", Float) = 0.012
         _SwaySpeed ("Sway Speed", Float) = 1.6

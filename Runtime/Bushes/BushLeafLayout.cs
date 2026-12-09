@@ -28,6 +28,8 @@ namespace Flora
         // Leaves that pass through each other are turned apart by this much a pass, half each, until none do.
         private const float TurnStep = 0.05f;
         private const int Passes = 40;
+        // At full Outward the share of upright leaves falls as the fourth power: most leaves arch out.
+        private const float FountainPower = 3f;
         // Young leaves standing packed in the heart may find no room by turning: then the younger of a pair still
         // passing through each other is made this much smaller a pass, as it is nested inside the older one.
         private const float NestShare = 0.9f;
@@ -51,7 +53,7 @@ namespace Flora
             {
                 leaves[index] = new LeafPlan(
                     yaw: startYaw + index * GoldenAngle + random.Range(-YawJitter, YawJitter) * variation,
-                    openness: Mathf.Clamp01((float)index / lastLeaf + random.Range(-variation, variation) / lastLeaf),
+                    openness: Outward(Mathf.Clamp01((float)index / lastLeaf + random.Range(-variation, variation) / lastLeaf), shape.outward),
                     lengthScale: 1f + random.Range(-LengthJitter, LengthJitter) * variation,
                     widthScale: 1f + random.Range(-WidthJitter, WidthJitter) * variation,
                     twist: random.Range(-TwistJitter, TwistJitter) * variation,
@@ -61,8 +63,8 @@ namespace Flora
             }
 
             BreakLeaves(shape, leaves, ref random);
-            if (!TurnApart(shape, leaves)) NestApart(shape, leaves);
-            return AddDeadLeaves(shape, leaves, ref random);
+            if (shape.untangle && !TurnApart(shape, leaves)) NestApart(shape, leaves);
+            return AddSpikes(shape, AddDeadLeaves(shape, leaves, ref random), ref random);
         }
 
         /// <summary>
@@ -95,11 +97,37 @@ namespace Flora
             {
                 var yaw = startYaw + FullTurn * (index + random.Range(-DeadYawJitter, DeadYawJitter)) / shape.deadLeaves;
                 leaves[living.Length + index] = new LeafPlan(yaw, 1f, random.Range(DeadShortest, DeadLongest), DeadWidthShare,
-                    random.Range(-TwistJitter, TwistJitter), random.Range(0f, FullTurn), random.Range(0f, FullTurn), random.Value(), true);
+                    random.Range(-TwistJitter, TwistJitter), random.Range(0f, FullTurn), random.Range(0f, FullTurn), random.Value(),
+                    LeafKind.Dead);
             }
 
             return leaves;
         }
+
+        /// <summary>Flower spikes come after the leaves, each on its stem, leaning out no further than the spikes may.</summary>
+        private static LeafPlan[] AddSpikes(BushShape shape, LeafPlan[] leaves, ref FloraRandom random)
+        {
+            if (!shape.HasSpikes) return leaves;
+            var all = new LeafPlan[leaves.Length + shape.spikes.count];
+            leaves.CopyTo(all, 0);
+            var variation = shape.leafVariation;
+            for (var index = 0; index < shape.spikes.count; index++)
+                all[leaves.Length + index] = new LeafPlan(
+                    yaw: random.Range(0f, FullTurn),
+                    openness: random.Range(0f, shape.spikes.lean),
+                    lengthScale: 1f + random.Range(-LengthJitter, LengthJitter) * variation,
+                    widthScale: 1f + random.Range(-WidthJitter, WidthJitter) * variation,
+                    twist: 0f,
+                    leftWavePhase: 0f,
+                    rightWavePhase: 0f,
+                    random: random.Value(),
+                    kind: LeafKind.Spike);
+            return all;
+        }
+
+        /// <summary>Spreads the leaves' openness towards the rim: 0 leaves it even, 1 opens most leaves like a fountain.</summary>
+        internal static float Outward(float openness, float outward) =>
+            1f - Mathf.Pow(1f - openness, 1f + outward * FountainPower);
 
         /// <summary>Half the width of a leaf at a point along it, on the blade or on the stalk.</summary>
         public static float HalfWidthAt(BushShape shape, LeafPlan leaf, float along, float widthBoost)
@@ -213,12 +241,22 @@ namespace Flora
             && firstLow.z <= secondHigh.z && secondLow.z <= firstHigh.z;
     }
 
+    internal enum LeafKind
+    {
+        Leaf,
+        Spike,
+        // An old leaf or blade that died and lies on the ground round the base.
+        Dead
+    }
+
     internal readonly struct LeafPlan
     {
+        private const float SideSalt = 7.31f;
+
         public LeafPlan(float yaw, float openness, float lengthScale, float widthScale, float twist,
-            float leftWavePhase, float rightWavePhase, float random, bool dead = false, bool broken = false)
+            float leftWavePhase, float rightWavePhase, float random, LeafKind kind = LeafKind.Leaf, bool broken = false)
         {
-            Dead = dead;
+            Kind = kind;
             IsBroken = broken;
             Yaw = yaw;
             Openness = openness;
@@ -242,20 +280,28 @@ namespace Flora
         public float RightWavePhase { get; }
         public float Random { get; }
 
+        public LeafKind Kind { get; }
+
+        /// <summary>A flower spike on its stem, not a leaf.</summary>
+        public bool IsSpike => Kind == LeafKind.Spike;
+
         /// <summary>An old leaf that died and lies on the ground.</summary>
-        public bool Dead { get; }
+        public bool Dead => Kind == LeafKind.Dead;
 
         /// <summary>A living leaf broken partway and bent down to the ground.</summary>
         public bool IsBroken { get; }
 
+        /// <summary>-1..1, which way and how far the leaf curves sideways; drawn from its random apart from its colour.</summary>
+        public float Side => Mathf.Repeat(Random * SideSalt, 1f) * 2f - 1f;
+
         public LeafPlan WithYaw(float yaw) =>
-            new LeafPlan(yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, Dead, IsBroken);
+            new LeafPlan(yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, Kind, IsBroken);
 
         /// <summary>The same leaf, shorter and narrower by this share.</summary>
         public LeafPlan Smaller(float share) =>
-            new LeafPlan(Yaw, Openness, LengthScale * share, WidthScale * share, Twist, LeftWavePhase, RightWavePhase, Random, Dead, IsBroken);
+            new LeafPlan(Yaw, Openness, LengthScale * share, WidthScale * share, Twist, LeftWavePhase, RightWavePhase, Random, Kind, IsBroken);
 
         public LeafPlan Broken() =>
-            new LeafPlan(Yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, Dead, true);
+            new LeafPlan(Yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, Kind, true);
     }
 }

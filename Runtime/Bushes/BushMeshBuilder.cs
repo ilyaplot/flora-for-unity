@@ -12,8 +12,10 @@ namespace Flora
     /// </summary>
     public readonly struct BushDetail
     {
-        public BushDetail(int rows, int columns, int leafStep, float widthBoost, bool thick = false, bool thorns = false)
+        public BushDetail(int rows, int columns, int leafStep, float widthBoost, bool thick = false, bool thorns = false,
+            bool spikes = true, float keep = 1f)
         {
+            if (keep <= 0f || keep > 1f) throw new ArgumentOutOfRangeException(nameof(keep), keep, "Keep is above 0, at most 1.");
             if (rows < 2) throw new ArgumentOutOfRangeException(nameof(rows), rows, "A leaf needs at least two rows.");
             if (columns < 2) throw new ArgumentOutOfRangeException(nameof(columns), columns, "A leaf needs at least two columns.");
             if (leafStep < 1) throw new ArgumentOutOfRangeException(nameof(leafStep), leafStep, "Leaf step starts at one.");
@@ -23,6 +25,8 @@ namespace Flora
             WidthBoost = widthBoost;
             Thick = thick;
             Thorns = thorns;
+            Spikes = spikes;
+            Keep = keep;
         }
 
         public int Rows { get; }
@@ -39,6 +43,15 @@ namespace Flora
 
         /// <summary>Teeth along the edges and the spine at the tip are built.</summary>
         public bool Thorns { get; }
+
+        /// <summary>Whether a tuft's flower spikes are drawn at this level: far away their thin stems only flicker.</summary>
+        public bool Spikes { get; }
+
+        /// <summary>Share of the leaves held, the first ones in the order far tufts drop leaves in (FloraLod.hlsl).</summary>
+        public float Keep { get; }
+
+        /// <summary>How many of a tuft's leaves this level holds; as FloraLodKeeps, at least one.</summary>
+        public int KeptOf(int count) => Math.Max(1, Mathf.CeilToInt(count * Keep));
     }
 
     /// <summary>
@@ -47,15 +60,18 @@ namespace Flora
     /// does not change its look when it switches level.
     /// Vertex data the bush shader reads: uv0.x - across the leaf, uv0.y - along the blade, 0 at its base and 1 at its
     /// tip, below 0 on the stalk; uv1.x - along the whole leaf, uv1.y - the leaf's own random number; colour r - the
-    /// same random number, g - how open to the sky, b - how old the leaf is, a - 1 on a living leaf, 0.5 on a dead one,
-    /// 0 on a tooth or spine.
+    /// same random number, g - how open to the sky, b - how old the leaf is, a - which part of the tuft the vertex is on
+    /// (<see cref="LivingLeafPart"/> and the others); uv2.xyz - from the leaf's midrib to the vertex, along which far
+    /// leaves are widened, uv2.w - the leaf's place in the order far tufts drop leaves in (FloraLod.hlsl).
     /// </summary>
     public sealed class BushMeshBuilder
     {
         private const float HalfPi = 0.5f * Mathf.PI;
         private const float BaseWidthShare = 0.12f;
+        // Vertex colour alpha, which the shader tells the parts of a tuft apart by (BushCommon.hlsl).
         internal const float LivingLeafPart = 1f;
         internal const float DeadLeafPart = 0.5f;
+        internal const float FlowerSpikePart = 0.25f;
         internal const float ThornPart = 0f;
         private const float BaseShade = 0.35f;
         private const float InnerShade = 0.8f;
@@ -69,9 +85,14 @@ namespace Flora
         private readonly List<Vector3> positions = new List<Vector3>();
         private readonly List<Vector2> leafUvs = new List<Vector2>();
         private readonly List<Vector2> bendUvs = new List<Vector2>();
+        // xyz - from the leaf's midrib to the vertex, along which far leaves are widened; w - the leaf's place in the
+        // order far tufts drop leaves in (FloraLod.hlsl).
+        private readonly List<Vector4> lodData = new List<Vector4>();
         private readonly List<Color> colors = new List<Color>();
         private readonly List<int[]> submeshes = new List<int[]>();
         private readonly List<int> indices = new List<int>();
+        // The place in the drop order of the leaf being built; its teeth and spine share it.
+        private float leafLodRank;
         // Every detail level of a tuft has the same leaves; they are laid out once per seed.
         private readonly Dictionary<uint, LeafPlan[]> plans = new Dictionary<uint, LeafPlan[]>();
 
@@ -103,8 +124,16 @@ namespace Flora
             }
 
             indices.Clear();
+            var spikeShape = shape.HasSpikes ? shape.spikes.StemShape(shape) : null;
+            var ranks = BushLodOrder.Ranks(leaves.Length);
+            var kept = detail.KeptOf(leaves.Length);
             for (var index = 0; index < leaves.Length; index += detail.LeafStep)
-                AddLeaf(shape, leaves[index], detail);
+            {
+                if (ranks[index] >= kept) continue;
+                var leaf = leaves[index];
+                if (!leaf.IsSpike) AddLeaf(shape, leaf, detail, ranks[index]);
+                else if (detail.Spikes) AddLeaf(spikeShape, leaf, detail, ranks[index]);
+            }
             submeshes.Add(indices.ToArray());
         }
 
@@ -115,6 +144,7 @@ namespace Flora
             mesh.SetVertices(positions);
             mesh.SetUVs(0, leafUvs);
             mesh.SetUVs(1, bendUvs);
+            mesh.SetUVs(2, lodData);
             mesh.SetColors(colors);
             mesh.subMeshCount = submeshes.Count;
             for (var index = 0; index < submeshes.Count; index++)
@@ -125,12 +155,12 @@ namespace Flora
             return mesh;
         }
 
-        private void AddLeaf(BushShape shape, LeafPlan leaf, BushDetail detail)
+        private void AddLeaf(BushShape shape, LeafPlan leaf, BushDetail detail, float lodRank)
         {
             var outward = new Vector3(Mathf.Cos(leaf.Yaw), 0f, Mathf.Sin(leaf.Yaw));
-            var open = leaf.Openness;
             var spine = BushLeafSpine.Plan(shape, leaf, outward);
             var firstVertex = positions.Count;
+            leafLodRank = lodRank;
             var stalkSegments = StalkSegments(shape.stalk, detail.Rows - 1);
 
             var thick = detail.Thick && shape.thickness > 0f;
@@ -158,19 +188,24 @@ namespace Flora
                     var across = column / (float)(detail.Columns - 1);
                     var signedAcross = 2f * across - 1f;
                     var point = underside ? leafRow.PointBelow(shape, leaf, signedAcross) : leafRow.PointAcross(shape, leaf, signedAcross);
-                    AddVertex(point, new Vector2(across, leafRow.BladeAlong), along, leaf, leaf.Dead ? DeadLeafPart : LivingLeafPart);
+                    var midrib = underside ? leafRow.PointBelow(shape, leaf, 0f) : leafRow.PointAcross(shape, leaf, 0f);
+                    AddVertex(point, point - midrib, new Vector2(across, leafRow.BladeAlong), along, leaf, PartOf(leaf));
                 }
             }
         }
 
         /// <summary>Adds one vertex of a leaf, a tooth or a spine and returns its number.</summary>
+        /// <param name="fromMidrib">From the leaf's midrib to the vertex: far away the vertex moves out along it as the
+        /// leaf widens.</param>
         /// <param name="along">0 at the leaf's base, 1 at its tip.</param>
-        /// <param name="part">Vertex alpha: <see cref="LivingLeafPart"/>, <see cref="DeadLeafPart"/> or <see cref="ThornPart"/>.</param>
-        internal int AddVertex(Vector3 position, Vector2 leafUv, float along, LeafPlan leaf, float part)
+        /// <param name="part">Vertex alpha: <see cref="LivingLeafPart"/>, <see cref="DeadLeafPart"/>,
+        /// <see cref="FlowerSpikePart"/> or <see cref="ThornPart"/>.</param>
+        internal int AddVertex(Vector3 position, Vector3 fromMidrib, Vector2 leafUv, float along, LeafPlan leaf, float part)
         {
             var open = leaf.Openness;
             var shade = Mathf.Lerp(BaseShade, 1f, Mathf.Sqrt(Mathf.Clamp01(along))) * Mathf.Lerp(InnerShade, 1f, open);
             positions.Add(position);
+            lodData.Add(new Vector4(fromMidrib.x, fromMidrib.y, fromMidrib.z, leafLodRank));
             leafUvs.Add(leafUv);
             bendUvs.Add(new Vector2(along, leaf.Random));
             colors.Add(new Color(leaf.Random, shade, open, part));
@@ -183,6 +218,8 @@ namespace Flora
             indices.Add(second);
             indices.Add(third);
         }
+
+        private static float PartOf(LeafPlan leaf) => leaf.Dead ? DeadLeafPart : leaf.IsSpike ? FlowerSpikePart : LivingLeafPart;
 
         /// <summary>How many of a leaf's segments go to its stalk: none without one, else at least one, leaving the blade two.</summary>
         private static int StalkSegments(float stalk, int segments)

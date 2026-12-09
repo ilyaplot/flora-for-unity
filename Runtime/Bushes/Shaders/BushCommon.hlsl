@@ -7,6 +7,7 @@
 #include "Packages/com.ilyaplot.flora/Runtime/Wind/Shaders/FloraWind.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraNoise.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraDetailFade.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraLod.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraInstancing.hlsl"
 
 TEXTURE2D(_BaseMap);
@@ -29,6 +30,13 @@ CBUFFER_START(UnityPerMaterial)
     half4 _StripeYoungColor;
     half4 _PearlColor;
     half4 _PearlEdgeColor;
+    half4 _SpikeColor;
+    half _DeadShare;
+    float _SpikeSway;
+    float _LeafCount;
+    float _LodFullDetailEnd;
+    float _LodLeastDetailStart;
+    float _LodLeastShare;
     half4 _ThornColor;
     half4 _DeadLeafColor;
     half4 _ImprintColor;
@@ -72,6 +80,10 @@ CBUFFER_START(UnityPerMaterial)
     float _PlaceVariation;
     float _PlaceFrequency;
     float _TuftHeight;
+    float _TuftLean;
+    float _TuftLobes;
+    float _TuftFlatTop;
+    float _LodgedShare;
     float _WindLean;
     float _SwayAmount;
     float _SwaySpeed;
@@ -97,6 +109,27 @@ CBUFFER_END
 #define BUSH_TURN_SALT 1.0
 #define BUSH_LENGTH_SALT 2.0
 #define BUSH_LEAN_SALT 3.0
+// Each tuft's own shape (ShapeTuft): seeded by where it grows, so no two tufts side by side are alike.
+#define BUSH_TUFT_PLACE_SCALE 0.731
+#define BUSH_TUFT_LEAN_DIRECTION_SALT 11.0
+#define BUSH_TUFT_LEAN_AMOUNT_SALT 12.0
+#define BUSH_TUFT_LOBE_COUNT_SALT 13.0
+#define BUSH_TUFT_LOBE_PHASE_SALT 14.0
+#define BUSH_TUFT_FLAT_SALT 15.0
+#define BUSH_LODGED_SALT 16.0
+// A tuft leans at least this share of the most it may.
+#define BUSH_TUFT_LEAST_LEAN 0.3
+// A leaning tuft is lower by this share of its lean.
+#define BUSH_TUFT_LEAN_DROP 0.35
+// One to three lobes around the tuft, higher and wider than the hollows between them.
+#define BUSH_TUFT_MOST_LOBES 3.0
+#define BUSH_TUFT_LOBE_HEIGHT 0.35
+#define BUSH_TUFT_LOBE_REACH 0.22
+// A flat top starts this far down the tuft's height at most, and keeps this share of what rises above it.
+#define BUSH_TUFT_FLAT_DEPTH 0.4
+#define BUSH_TUFT_FLAT_KEEP 0.35
+// A lodged leaf lies low, no further out than the others.
+#define BUSH_LODGED_HEIGHT 0.55
 // Places: the noise sits mostly between these values; they are stretched to -1..1.
 #define BUSH_PLACE_LOW 0.25
 #define BUSH_PLACE_HIGH 0.75
@@ -133,6 +166,36 @@ void setup()
 
 // Every tuft is built from a few meshes; this makes each of its leaves its own: a little turned about the tuft's axis,
 // longer or shorter, leaning out or standing up. Works in the tuft's own space, before it is placed.
+// Each tuft's own irregular shape, so tufts are not alike geometric balls: its leaves lean one way, more at the top;
+// one to three lobes rise around it with hollows between; its top may be flattened; a few leaves lie lodged on the
+// ground. All of it is off at 0, and the depth passes shape the tuft the same way, so its shadow matches.
+float3 ShapeTuft(float3 positionOS, float leafRandom, FloraInstance tuft)
+{
+    float tuftSeed = FloraHash21(tuft.position.xz * BUSH_TUFT_PLACE_SCALE);
+    float height = max(_TuftHeight, FLORA_MIN_SCALE);
+
+    float lodged = FloraHash21(float2(leafRandom * BUSH_LEAF_SEED_SCALE, tuftSeed + BUSH_LODGED_SALT)) < _LodgedShare ? 1.0 : 0.0;
+    positionOS.y *= lerp(1.0, BUSH_LODGED_HEIGHT, lodged);
+
+    float lobeCount = floor(1.0 + FloraHash21(float2(tuftSeed, BUSH_TUFT_LOBE_COUNT_SALT)) * BUSH_TUFT_MOST_LOBES);
+    float lobePhase = FloraHash21(float2(tuftSeed, BUSH_TUFT_LOBE_PHASE_SALT)) * TWO_PI;
+    float lobe = cos(atan2(positionOS.z, positionOS.x) * lobeCount + lobePhase) * _TuftLobes;
+    positionOS.y *= 1.0 + lobe * BUSH_TUFT_LOBE_HEIGHT;
+    positionOS.xz *= 1.0 + lobe * BUSH_TUFT_LOBE_REACH;
+
+    float flatTop = height * (1.0 - _TuftFlatTop * BUSH_TUFT_FLAT_DEPTH * FloraHash21(float2(tuftSeed, BUSH_TUFT_FLAT_SALT)));
+    // Off at 0: nothing above the tuft's height is pressed down, so tall leaves and spines of other kinds keep their tips.
+    float flattens = _TuftFlatTop > 0.0 ? 1.0 - BUSH_TUFT_FLAT_KEEP : 0.0;
+    positionOS.y -= max(positionOS.y - flatTop, 0.0) * flattens;
+
+    float rise = saturate(positionOS.y / height);
+    float leanAngle = FloraHash21(float2(tuftSeed, BUSH_TUFT_LEAN_DIRECTION_SALT)) * TWO_PI;
+    float lean = _TuftLean * lerp(BUSH_TUFT_LEAST_LEAN, 1.0, FloraHash21(float2(tuftSeed, BUSH_TUFT_LEAN_AMOUNT_SALT)));
+    positionOS.xz += float2(cos(leanAngle), sin(leanAngle)) * (lean * height * rise * rise);
+    positionOS.y *= 1.0 - lean * BUSH_TUFT_LEAN_DROP * rise;
+    return positionOS;
+}
+
 float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, FloraInstance tuft)
 {
     float leafSeed = leafRandom * BUSH_LEAF_SEED_SCALE + tuft.tint * BUSH_TUFT_SEED_SCALE;
@@ -149,7 +212,7 @@ float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, Flor
 
     float2 normalAcross = float2(normalOS.x * cosine - normalOS.z * sine, normalOS.x * sine + normalOS.z * cosine);
     normalOS = normalize(float3(normalAcross.x / spreadScale, normalOS.y / heightScale, normalAcross.y / spreadScale));
-    return float3(across.x * spreadScale, positionOS.y * heightScale, across.y * spreadScale);
+    return ShapeTuft(float3(across.x * spreadScale, positionOS.y * heightScale, across.y * spreadScale), leafRandom, tuft);
 }
 
 // Where a leaf reads the push: out from the tuft's centre in the leaf's direction. Every vertex of the leaf reads
@@ -163,11 +226,32 @@ float3 PushAnchor(float3 positionWS, FloraInstance tuft)
     return float3(tuft.position.x + direction.x * anchorReach, tuft.position.y, tuft.position.z + direction.y * anchorReach);
 }
 
-// Moves a leaf vertex with the wind and the pushes. along - 0 at the leaf base, 1 at its tip; leafRandom - 0..1.
-float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float along, float leafRandom, FloraInstance tuft)
+// The vertex colour's alpha tells the parts of a tuft apart, as BushMeshBuilder marks them: 1 a living leaf, 0.5 a
+// dead one, 0.25 a flower spike, 0 a tooth or the tip spine. A vertex is on a part when its alpha is within half the
+// step between parts of the part's mark.
+#define BUSH_PART_DEAD 0.5
+#define BUSH_PART_FLOWER_SPIKE 0.25
+#define BUSH_PART_THORN 0.0
+#define BUSH_PART_HALF_STEP 0.125
+half BushIsPart(half mark, half part) { return abs(mark - part) < BUSH_PART_HALF_STEP ? 1.0 : 0.0; }
+half BushIsSpike(half mark) { return BushIsPart(mark, BUSH_PART_FLOWER_SPIKE); }
+
+// Far away a tuft draws fewer leaves, each wider so it keeps its volume and colour (FloraLod.hlsl). lod.xyz - from the
+// leaf's midrib to the vertex; lod.w - the leaf's place in the order leaves are dropped in. Returns 0 for a leaf left
+// out at this distance: its vertices go to the tuft's root.
+float ThinLeaf(inout float3 positionOS, float4 lod, FloraInstance tuft)
+{
+    float share = FloraLodShare(tuft.position, _LodFullDetailEnd, _LodLeastDetailStart, _LodLeastShare);
+    positionOS += lod.xyz * (1.0 / share - 1.0);
+    return FloraLodKeeps(lod.w, _LeafCount, share) ? 1.0 : 0.0;
+}
+
+// Moves a leaf vertex with the wind and the pushes. along - 0 at the leaf base, 1 at its tip; leafRandom - 0..1;
+// spike - 1 on a flower spike, which sways more than the leaves and goes on bending above the tuft's height.
+float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float along, float leafRandom, half spike, FloraInstance tuft)
 {
     float heightShare = saturate(positionOS.y / _TuftHeight);
-    float bend = heightShare * heightShare;
+    float bend = heightShare * heightShare * lerp(1.0, _SpikeSway * max(positionOS.y / _TuftHeight, 1.0), spike);
     float gust = FloraGust(tuft.position);
     float sway = sin(_Time.y * _SwaySpeed + tuft.tint * BUSH_TWO_PI) * _SwayAmount * (BUSH_SWAY_CALM_SHARE + gust);
     float2 lean = FloraWindDirection() * (gust * _WindLean + sway) * bend;

@@ -13,7 +13,7 @@ namespace Flora
     [ExecuteAlways]
     public sealed class FloraBushes : MonoBehaviour
     {
-        private const int DetailLevels = 4;
+        private const int DetailLevels = BushLevels.Count;
         private const int DefaultVariants = 4;
         private const uint DefaultSeed = 7u;
         private const float DefaultAreaSize = 32f;
@@ -26,36 +26,18 @@ namespace Flora
         private const float DefaultShadowMargin = 1.5f;
         private const int DefaultShadowLevels = 2;
         private const float TuftMiddleShare = 0.5f;
-        // Волны края видны, только если на одну волну приходится три-четыре ряда.
-        private const int FineRows = 20;
-        private const int FineColumns = 5;
-        private const int MediumRows = 10;
-        private const int MediumColumns = 3;
-        private const int CoarseRows = 4;
-        private const int CoarseColumns = 3;
-        private const int CoarseLeafStep = 2;
-        private const float CoarseWidthBoost = 1.35f;
-        // Far away every second leaf is left, wider, as a flat diamond: three rows keep the arch and the widest middle,
-        // two rows would lay a zero-width leaf flat on the ground. A leaf with a stalk spends one row on it.
-        private const int FarRows = 4;
-        private const int FarColumns = 2;
-        private const int FarLeafStep = 2;
-        private const float FarWidthBoost = 1.8f;
         private const uint VariantSeedStep = 7919u;
         private const string CullComputePath = "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraCull.compute";
 
         private static readonly int TuftHeightId = Shader.PropertyToID("_TuftHeight");
 
-        private static readonly BushDetail[] Details =
-        {
-            new BushDetail(FineRows, FineColumns, 1, 1f, thick: true, thorns: true),
-            new BushDetail(MediumRows, MediumColumns, 1, 1f, thick: true),
-            new BushDetail(CoarseRows, CoarseColumns, CoarseLeafStep, CoarseWidthBoost),
-            new BushDetail(FarRows, FarColumns, FarLeafStep, FarWidthBoost)
-        };
+        private static readonly int LeafCountId = Shader.PropertyToID("_LeafCount");
 
         [SerializeField] private BushShape shape = new BushShape();
         [SerializeField] private FloraScatterSettings scatter = new FloraScatterSettings();
+
+        [Tooltip("How finely the tufts are built near and far.")]
+        [SerializeField] private BushLevels levels = new BushLevels();
         [Tooltip("Differently built tufts of this kind; each tuft on the ground is one of them, turned and scaled.")]
         [SerializeField, Range(1, 8)] private int variants = DefaultVariants;
         [SerializeField] private uint seed = DefaultSeed;
@@ -99,6 +81,8 @@ namespace Flora
 
         public BushShape Shape => shape;
         public FloraScatterSettings Scatter => scatter;
+        public BushLevels Levels => levels;
+
         /// <summary>Where the tufts stand; laid out on first use, so an editor script can read it before the first frame.</summary>
         public IReadOnlyList<FloraInstance> Tufts
         {
@@ -172,6 +156,7 @@ namespace Flora
             var camera = viewer != null ? viewer : Camera.main;
             if (gpu == null || camera == null || material == null) return;
             material.SetFloat(TuftHeightId, shape.height);
+            material.SetFloat(LeafCountId, shape.PlannedLeaves);
             var settings = new FloraDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
                 shadowLevels, shape.BoundingRadius, shape.height * TuftMiddleShare);
             drawMaterials[0] = material;
@@ -200,8 +185,9 @@ namespace Flora
             var variantSeeds = new uint[variants];
             for (var variant = 0; variant < variants; variant++) variantSeeds[variant] = seed + (uint)(variant + 1) * VariantSeedStep;
             builder.PlanLeaves(shape, variantSeeds);
+            var details = levels.ToDetails();
             foreach (var variantSeed in variantSeeds)
-            foreach (var detail in Details)
+            foreach (var detail in details)
                 builder.AddTuft(shape, variantSeed, detail);
             mesh = builder.Build($"{name} tufts");
             mesh.hideFlags = HideFlags.HideAndDontSave;

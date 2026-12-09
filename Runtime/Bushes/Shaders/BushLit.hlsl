@@ -47,6 +47,7 @@ struct Attributes
     float4 tangentOS : TANGENT;
     float2 leafUv : TEXCOORD0;
     float2 bendUv : TEXCOORD1;
+    float4 lod : TEXCOORD2;
     half4 color : COLOR;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
@@ -67,8 +68,9 @@ struct Varyings
     half4 detail : TEXCOORD7;
     // x - across the leaf; y - along the blade, 0 at its base, 1 at its tip, below 0 on the stalk.
     float2 bladeUv : TEXCOORD8;
-    // x - 1 on a tooth or a spine; y - 1 on a dead leaf lying on the ground; z - metres above the tuft's ground.
-    float3 part : TEXCOORD9;
+    // x - 1 on a tooth or a spine; y - 1 on a dead leaf lying on the ground; z - metres above the tuft's ground;
+    // w - 1 on a flower spike.
+    float4 part : TEXCOORD9;
 };
 
 Varyings LitVertex(Attributes input)
@@ -78,10 +80,13 @@ Varyings LitVertex(Attributes input)
     FloraInstance tuft = FloraCurrentInstance();
 
     float3 normalOS = input.normalOS;
-    float3 positionOS = VaryLeaf(input.positionOS.xyz, normalOS, input.bendUv.y, tuft);
+    float3 thinnedOS = input.positionOS.xyz;
+    float kept = ThinLeaf(thinnedOS, input.lod, tuft);
+    float3 positionOS = VaryLeaf(thinnedOS, normalOS, input.bendUv.y, tuft);
     float3 positionWS = TransformObjectToWorld(positionOS);
     float3 normalWS = TransformObjectToWorldNormal(normalOS);
-    positionWS = BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, tuft);
+    positionWS = BendLeaf(positionOS, positionWS, normalWS, input.bendUv.x, input.bendUv.y, BushIsSpike(input.color.a), tuft);
+    positionWS = lerp(tuft.position, positionWS, kept);
 
     output.positionCS = TransformWorldToHClip(positionWS);
     output.positionWS = positionWS;
@@ -93,8 +98,8 @@ Varyings LitVertex(Attributes input)
     output.tuftCentreWS = tuft.position + float3(0, _TuftHeight * tuft.scale * tuft.heightScale * BUSH_TUFT_CENTRE_SHARE, 0);
     output.detail = half4(input.bendUv.x, BushDetailFade(tuft.position),
                           FloraPatchNoise(tuft.position.xz, _PatchFrequency), BushPlace(tuft.position));
-    // Vertex alpha: 1 a living leaf, 0.5 a dead one, 0 a tooth or a spine.
-    output.part = float3(saturate(1.0 - 2.0 * input.color.a), 1.0 - abs(2.0 * input.color.a - 1.0), positionWS.y - tuft.position.y);
+    output.part = float4(BushIsPart(input.color.a, BUSH_PART_THORN), BushIsPart(input.color.a, BUSH_PART_DEAD),
+                         positionWS.y - tuft.position.y, BushIsSpike(input.color.a));
     output.fogFactor = ComputeFogFactor(output.positionCS.z);
     return output;
 }
@@ -147,7 +152,13 @@ half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
 
     if (frontFace) albedo = lerp(albedo, _ImprintColor.rgb * detail / BUSH_DETAIL_MEAN, LeafImprint(across, along, input.leaf.w) * _Imprint * (1.0 - fade));
 
-    // The bare stalk has its own colour; the blade's underside may have one too.
+    // Some grass blades are old and grey all along; far away, where single blades are smaller than a pixel, every
+    // blade takes the average, so the tuft does not flicker. Dead leaves lying on the ground are coloured below.
+    half old = lerp(input.leaf.x < _DeadShare ? 1.0 : 0.0, _DeadShare, fade) * (1.0 - input.part.w);
+    albedo = lerp(albedo, _DeadLeafColor.rgb * detail / BUSH_DETAIL_MEAN, old);
+
+    // The bare stalk has its own colour; the blade's underside may have one too. A flower spike has its own.
+    albedo = lerp(albedo, _SpikeColor.rgb * detail / BUSH_DETAIL_MEAN, input.part.w * (1.0 - stalk));
     albedo = lerp(albedo, _StalkColor.rgb * detail / BUSH_DETAIL_MEAN, stalk);
     if (!frontFace) albedo = lerp(albedo, _UndersideColor.rgb * detail / BUSH_DETAIL_MEAN, _Underside * (1.0 - stalk));
 

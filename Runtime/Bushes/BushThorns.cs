@@ -50,9 +50,11 @@ namespace Flora
             var halfBase = forward * (size * ToothBaseShare * HalfShare);
             var point = edge + row.OutOfEdge(shape, sign) * size + forward * (size * ToothHookShare);
             var uv = new Vector2(sign < 0f ? 0f : 1f, bladeAlong);
-            var back = mesh.AddVertex(edge - halfBase, uv, along, leaf, BushMeshBuilder.ThornPart);
-            var front = mesh.AddVertex(edge + halfBase, uv, along, leaf, BushMeshBuilder.ThornPart);
-            var tip = mesh.AddVertex(point, uv, along, leaf, BushMeshBuilder.ThornPart);
+            // A tooth moves out with its edge when a far leaf is widened.
+            var fromMidrib = edge - row.PointAcross(shape, leaf, 0f);
+            var back = mesh.AddVertex(edge - halfBase, fromMidrib, uv, along, leaf, BushMeshBuilder.ThornPart);
+            var front = mesh.AddVertex(edge + halfBase, fromMidrib, uv, along, leaf, BushMeshBuilder.ThornPart);
+            var tip = mesh.AddVertex(point, fromMidrib, uv, along, leaf, BushMeshBuilder.ThornPart);
             // Wound like the blade, so the tooth's normal points the way the leaf's upper face does.
             if (sign > 0f) mesh.AddTriangle(back, tip, front);
             else mesh.AddTriangle(back, front, tip);
@@ -81,9 +83,9 @@ namespace Flora
             for (var corner = 0; corner < SpineSides; corner++)
             {
                 var next = (corner + 1) % SpineSides;
-                var first = mesh.AddVertex(corners[corner], uv, along, leaf, BushMeshBuilder.ThornPart);
-                var second = mesh.AddVertex(corners[next], uv, along, leaf, BushMeshBuilder.ThornPart);
-                var apex = mesh.AddVertex(tipPoint, uv, 1f, leaf, BushMeshBuilder.ThornPart);
+                var first = mesh.AddVertex(corners[corner], Vector3.zero, uv, along, leaf, BushMeshBuilder.ThornPart);
+                var second = mesh.AddVertex(corners[next], Vector3.zero, uv, along, leaf, BushMeshBuilder.ThornPart);
+                var apex = mesh.AddVertex(tipPoint, Vector3.zero, uv, 1f, leaf, BushMeshBuilder.ThornPart);
                 mesh.AddTriangle(first, apex, second);
             }
         }

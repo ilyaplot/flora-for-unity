@@ -29,7 +29,9 @@ by every plant type.
 1. **Shape**: a serializable class of numbers (`BushShape`). A user makes a new species by changing numbers, never
    code. New numbers get defaults that leave existing species unchanged.
 2. **Builder**: builds the mesh from the shape once, at build time (`BushMeshBuilder`, `BushLeafLayout`). Anything
-   that can be worked out once — layout, separation, checks — is worked out here, not per frame.
+   that can be worked out once — layout, separation, checks, the order parts are dropped in far away — is worked out
+   here, not per frame. For the levels of detail it orders the parts so the first ones already give the whole plant
+   (`BushLodOrder`), and the shader widens the parts it keeps.
 3. **Component**: places and draws the plants through the shared placement and culling (`FloraBushes`,
    `FloraTrees`), and far away through the shared far pictures if the type needs them (`FloraTrees`). A type for a
    few dozen large plants may use Unity's own `LODGroup` instead (`FloraCacti`); it moves onto the shared culling
@@ -48,6 +50,9 @@ by every plant type.
 - **One owner for a shared part at a time.** Changes to `Runtime/Common` are agreed with the package's maintainer
   before they are written, so two people do not generalize the same code two ways.
 - **No third-party scans in the package.** Textures come from the user through the material.
+- **Irregular.** No two plants side by side are alike and none is a geometric ball: besides a few built variants,
+  each plant takes its own lean, lobes and proportions from where it grows, in the vertex stage, and its depth and
+  shadow passes shape it the same way. Such numbers are 0 by default.
 - **Budget.** A plant type with a typical scatter costs at most 10 % of the frame rate of the scene it joins;
   every type is visible out to 300 m and does not flicker in motion.
 - **Code.** Namespace `Flora`; assemblies `Flora` and `Flora.Editor`; tests in `Tests/Editor`. No single-letter
