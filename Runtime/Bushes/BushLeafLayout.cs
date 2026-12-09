@@ -126,7 +126,7 @@ namespace Flora
         private static void Outline(BushShape shape, LeafPlan leaf, out Vector3[] strip, out Vector3 low, out Vector3 high)
         {
             var outward = new Vector3(Mathf.Cos(leaf.Yaw), 0f, Mathf.Sin(leaf.Yaw));
-            var spine = BushLeafSpine.Plan(shape, outward, leaf.Openness, LengthAt(leaf.Openness, leaf.LengthScale));
+            var spine = BushLeafSpine.Plan(shape, outward, leaf.Openness, LengthAt(leaf.Openness, leaf.LengthScale), leaf.Side);
             strip = new Vector3[CheckRows * CheckColumns];
             low = Vector3.positiveInfinity;
             high = Vector3.negativeInfinity;
@@ -159,6 +159,8 @@ namespace Flora
 
     internal readonly struct LeafPlan
     {
+        private const float SideSalt = 7.31f;
+
         public LeafPlan(float yaw, float openness, float lengthScale, float widthScale, float twist,
             float leftWavePhase, float rightWavePhase, float random, LeafKind kind = LeafKind.Leaf)
         {
@@ -189,6 +191,9 @@ namespace Flora
 
         /// <summary>A flower spike on its stem, not a leaf.</summary>
         public bool IsSpike => Kind == LeafKind.Spike;
+
+        /// <summary>-1..1, which way and how far the leaf curves sideways; drawn from its random apart from its colour.</summary>
+        public float Side => Mathf.Repeat(Random * SideSalt, 1f) * 2f - 1f;
 
         public LeafPlan WithYaw(float yaw) =>
             new LeafPlan(yaw, Openness, LengthScale, WidthScale, Twist, LeftWavePhase, RightWavePhase, Random, Kind);

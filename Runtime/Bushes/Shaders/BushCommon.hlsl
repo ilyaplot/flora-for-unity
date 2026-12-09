@@ -33,8 +33,6 @@ CBUFFER_START(UnityPerMaterial)
     half4 _DeadColor;
     half _DeadShare;
     float _SpikeSway;
-    float _CrushHold;
-    float _CrushRecovery;
     half _Underside;
     half _Stripes;
     half _StripeWidth;
@@ -81,8 +79,6 @@ CBUFFER_END
 StructuredBuffer<BushInstance> _Instances;
 StructuredBuffer<uint> _Visible;
 uint _VisibleOffset;
-// How hard each tuft was pressed, kept by the cull pass.
-StructuredBuffer<float2> _Crush;
 float _MaxDistance;
 float _FadeDistance;
 
@@ -203,16 +199,6 @@ float3 PushAnchor(float3 positionWS, BushInstance tuft)
 half BushIsSpike(half mark) { return mark < 0.25 ? 1.0 : 0.0; }
 half BushIsLitter(half mark) { return abs(mark - 0.5) < 0.25 ? 1.0 : 0.0; }
 
-// The hardest push the current tuft has had, slowly fading.
-float2 CurrentCrush()
-{
-    #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
-        return _Crush[_Visible[_VisibleOffset + unity_InstanceID]];
-    #else
-        return float2(0.0, 0.0);
-    #endif
-}
-
 // Moves a leaf vertex with the wind and the pushes. along - 0 at the leaf base, 1 at its tip; leafRandom - 0..1;
 // spike - 1 on a flower spike, which sways more than the leaves and goes on bending above the tuft's height.
 float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float along, float leafRandom, half spike, BushInstance tuft)
@@ -224,8 +210,8 @@ float3 BendLeaf(float3 positionOS, float3 positionWS, float3 normalWS, float alo
     float2 lean = FloraWindDirection() * (gust * _WindLean + sway) * bend;
 
     // A push leans the leaf like a strong gust. It reaches low drooping tips too, so a step into the tuft parts
-    // every leaf it lands on. Dry stiff grass (_CrushHold) leans by the hardest push it has had: it stays crushed.
-    float2 pushLean = lerp(FloraPush(PushAnchor(positionWS, tuft)), CurrentCrush(), _CrushHold) * _PushResponse;
+    // every leaf it lands on.
+    float2 pushLean = FloraPush(PushAnchor(positionWS, tuft)) * _PushResponse;
     float2 push = pushLean * max(bend, along * along);
     float2 offset = lean + push;
     // Leaves keep their length: what moves sideways drops a little.

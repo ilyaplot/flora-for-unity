@@ -28,6 +28,7 @@ namespace Flora
         private const float MaxArch = 2f;
         internal const float DefaultCrown = 0.05f;
         private const float MaxCrown = 0.5f;
+        private const float MaxSweep = 90f;
         private const float MaxStalk = 0.8f;
         internal const float MaxStalkShare = MaxStalk;
         private const float MinYoungLeafWidth = 0.1f;
@@ -89,6 +90,9 @@ namespace Flora
         [Tooltip("How wide the base the leaves grow from, share of the spread: the inner leaves start in the middle, the outer ones at its rim.")]
         [Range(DefaultCrown, MaxCrown)] public float crown = DefaultCrown;
 
+        [Tooltip("How far each leaf curves to one side on its way out, degrees at most: grass blades cross each other instead of all running straight from the middle.")]
+        [Range(0f, MaxSweep)] public float sweep;
+
         [Tooltip("Turn leaves that would pass through each other apart. Off for grass: hundreds of thin blades cross unseen, and the check would take long.")]
         public bool untangle = true;
 
@@ -118,6 +122,7 @@ namespace Flora
             Require(outward >= 0f && outward <= 1f, nameof(outward), outward);
             Require(arch >= MinArch && arch <= MaxArch, nameof(arch), arch);
             Require(crown >= DefaultCrown && crown <= MaxCrown, nameof(crown), crown);
+            Require(sweep >= 0f && sweep <= MaxSweep, nameof(sweep), sweep);
             spikes?.Validate();
             litter?.Validate();
         }

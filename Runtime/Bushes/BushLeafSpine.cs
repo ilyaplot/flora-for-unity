@@ -22,6 +22,8 @@ namespace Flora
         private const float OuterJointHeight = 0.9f;
         // How far the blade keeps the stalk's direction before it bends to its tip, share of the way to the tip.
         private const float BladeArch = 0.35f;
+        // A curving leaf is half way round its turn at its bend.
+        private const float HalfTurnShare = 0.5f;
 
         private readonly Vector3 start;
         private readonly Vector3 control;
@@ -41,16 +43,20 @@ namespace Flora
         /// <param name="outward">Level direction the leaf grows in.</param>
         /// <param name="openness">0 - a young leaf standing up in the middle, 1 - an old one spread out at the rim.</param>
         /// <param name="length">The leaf's length against the shape's, with its own variation.</param>
-        public static BushLeafSpine Plan(BushShape shape, Vector3 outward, float openness, float length)
+        /// <param name="side">-1..1, which way and how far of <see cref="BushShape.sweep"/> the leaf curves sideways.</param>
+        public static BushLeafSpine Plan(BushShape shape, Vector3 outward, float openness, float length, float side = 0f)
         {
+            var turn = shape.sweep * side;
+            var midway = Quaternion.AngleAxis(turn * HalfTurnShare, Vector3.up) * outward;
+            var away = Quaternion.AngleAxis(turn, Vector3.up) * outward;
             var innerReach = shape.stalk > 0f ? StalkedInnerReachShare : InnerReachShare;
             var reach = Mathf.Lerp(innerReach, 1f, openness) * shape.spread * length;
             var tipHeight = shape.height * length * Mathf.Lerp(1f, OuterTipHeight * (1f - shape.droop), openness * openness);
             var start = outward * (shape.spread * Mathf.Lerp(BushShape.DefaultCrown, shape.crown, openness));
-            var tip = outward * reach + Vector3.up * tipHeight;
+            var tip = away * reach + Vector3.up * tipHeight;
             if (shape.stalk <= 0f)
             {
-                var control = outward * (reach * Mathf.Lerp(InnerControlReach, OuterControlReach, openness))
+                var control = midway * (reach * Mathf.Lerp(InnerControlReach, OuterControlReach, openness))
                               + Vector3.up * (shape.height * length * Mathf.Lerp(InnerControlHeight, shape.arch, openness));
                 return new BushLeafSpine(start, control, tip, start, 0f);
             }

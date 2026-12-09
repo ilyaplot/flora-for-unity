@@ -111,7 +111,7 @@ namespace Flora
         {
             var outward = new Vector3(Mathf.Cos(leaf.Yaw), 0f, Mathf.Sin(leaf.Yaw));
             var open = leaf.Openness;
-            var spine = BushLeafSpine.Plan(shape, outward, open, BushLeafLayout.LengthAt(open, leaf.LengthScale));
+            var spine = BushLeafSpine.Plan(shape, outward, open, BushLeafLayout.LengthAt(open, leaf.LengthScale), leaf.Side);
             var firstVertex = positions.Count;
             var stalkSegments = StalkSegments(shape.stalk, detail.Rows - 1);
 

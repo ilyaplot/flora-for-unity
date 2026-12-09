@@ -78,8 +78,6 @@ Shader "Flora/Bush"
         _FlutterSpeed ("Leaf Flutter Speed", Float) = 6.5
         _PushResponse ("Push Response", Range(0, 2)) = 1
         _PushFlutter ("Trembling When Pushed", Range(0, 1)) = 0.3
-        _CrushHold ("Stay Crushed (dry stiff grass)", Range(0, 1)) = 0
-        _CrushRecovery ("Crush Comes Back Per Second", Range(0, 1)) = 0.03
     }
 
     SubShader
