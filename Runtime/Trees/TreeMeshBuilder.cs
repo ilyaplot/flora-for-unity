@@ -31,6 +31,12 @@ namespace Flora
     /// </summary>
     internal sealed class TreeMeshBuilder
     {
+        // Spray cards: drawn from their own random stream so the single leaves stay where they were.
+        private const uint SpraySalt = 0x9E3779B9u;
+        private const float SprayTilt = 35f;
+        private const float SprayTwist = 40f;
+        private const float SprayLift = 0.5f;
+        private const float SprayBehindStalk = 0.35f;
         private const float FullTurn = 360f;
         private const float BarkOpennessFloor = 0.55f;
         private const float LeafOpennessFloor = 0.3f;
@@ -169,6 +175,32 @@ namespace Flora
                 var openness = Mathf.Lerp(LeafOpennessFloor, 1f, skeleton.Openness(stalk + lengthAxis * (length * Half)));
                 TreeLeafCards.Add(leaves, stalk, lengthAxis, widthAxis, normal, length, width, shape.LeafCell(cell), wind, leafRandom, openness,
                     shape.leafArch, shape.leafCup, detail.LeafStep <= CurvedLeafStep, 0f);
+            }
+
+            AddSprays(cluster, skeleton, shape, seed ^ SpraySalt, wind);
+        }
+
+        // Spray cards face out of the crown, so from outside the crown shows their full face; each is turned a little and
+        // grows from the cluster's twig. They are kept at every detail level: they are the crown's mass for few triangles.
+        private void AddSprays(TreeCluster cluster, TreeSkeleton skeleton, TreeShape shape, uint seed, Vector4 wind)
+        {
+            var random = new FloraRandom(seed);
+            var sprays = shape.sprayAtlasColumns * shape.sprayAtlasRows;
+            for (var spray = 0; spray < shape.spraysPerCluster; spray++)
+            {
+                var stalk = AlongTwig(cluster, random.Range(0f, shape.clusterRadius));
+                var outward = stalk - skeleton.CrownCentre;
+                outward = outward.sqrMagnitude > Mathf.Epsilon ? outward.normalized : Vector3.up;
+                var normal = TreeSkeleton.Turn(outward, random.Range(0f, SprayTilt), random.Range(0f, FullTurn));
+                var along = Vector3.ProjectOnPlane(cluster.Direction + Vector3.up * SprayLift, normal);
+                along = along.sqrMagnitude > Mathf.Epsilon ? along.normalized : Vector3.ProjectOnPlane(Vector3.forward, normal).normalized;
+                var lengthAxis = Quaternion.AngleAxis(random.Range(-SprayTwist, SprayTwist), normal) * along;
+                var widthAxis = Vector3.Cross(lengthAxis, normal);
+                var size = shape.spraySize * random.Range(SmallestLeaf, LargestLeaf);
+                var start = stalk - lengthAxis * (size * SprayBehindStalk);
+                var openness = Mathf.Lerp(LeafOpennessFloor, 1f, skeleton.Openness(start + lengthAxis * (size * Half)));
+                TreeLeafCards.Add(leaves, start, lengthAxis, widthAxis, normal, size, size, shape.SprayCell(random.Index(sprays)), wind,
+                    random.Value(), openness, 0f, 0f, false, 0f);
             }
         }
 

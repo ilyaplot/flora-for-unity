@@ -143,7 +143,7 @@ namespace Flora
                 if (axis.Order >= 1) limb += step;
                 if (axis.Order >= 2) twig += step;
                 var along = segment / (float)segments;
-                axis.Nodes.Add(new TreeNode(position, Mathf.Max(radius * (1f - shape.taper * along), MinRadius), limb, twig));
+                axis.Nodes.Add(new TreeNode(position, Mathf.Max(radius * (1f - shape.taper * along), Mathf.Min(MinRadius, shape.stemRadius)), limb, twig));
             }
 
             if (axis.Order < shape.orders) GrowChildren(axis, length);

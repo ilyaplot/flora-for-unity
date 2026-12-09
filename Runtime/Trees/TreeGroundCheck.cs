@@ -12,7 +12,7 @@ namespace Flora
         // A branch keeps at least this far above the ground, metres.
         public const float Clearance = 0.3f;
         // A low tree, a seedling, keeps its branches and leaf clusters this share of its height above the ground instead.
-        private const float LowTreeClearance = 0.1f;
+        private const float LowTreeClearance = 0.03f;
         private const int Turns = 8;
         private const float FullTurn = 2f * Mathf.PI;
 

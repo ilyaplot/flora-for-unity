@@ -148,6 +148,53 @@ namespace Flora.Tests
             Assert.That(box.yMax, Is.GreaterThanOrEqualTo(bounds.max.y - Tolerance));
         }
 
+        [Test]
+        public void LeafAndSprayCellsLieInTheirOwnPartsOfTheTexture()
+        {
+            var shape = new TreeShape
+            {
+                leafAtlasArea = new Rect(0f, 0f, 0.5f, 1f), leafAtlasColumns = 3, leafAtlasRows = 2,
+                sprayAtlasArea = new Rect(0.5f, 0f, 0.5f, 1f), sprayAtlasColumns = 2, sprayAtlasRows = 2,
+            };
+            var firstLeaf = shape.LeafCell(0);
+            Assert.That(firstLeaf.x, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(firstLeaf.y, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(firstLeaf.width, Is.EqualTo(0.5f / 3f).Within(Tolerance));
+            var lastSpray = shape.SprayCell(3);
+            Assert.That(lastSpray.x, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(lastSpray.y, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(shape.SprayCell(4), Is.EqualTo(shape.SprayCell(0)));
+        }
+
+        [Test]
+        public void SpraysAddTwoTrianglesEachAtEveryLevel()
+        {
+            var bare = new TreeShape();
+            var sprayed = new TreeShape { spraysPerCluster = 2 };
+            var skeleton = new TreeSkeleton(bare, 4u);
+            var details = new[] { new TreeDetail(8, 0f, 1), new TreeDetail(4, 0.045f, 4) };
+            var trianglesPerSpray = 2;
+            foreach (var detail in details)
+            {
+                var plain = new TreeMeshBuilder();
+                plain.AddTree(skeleton, bare, detail, BarkTile);
+                var withSprays = new TreeMeshBuilder();
+                withSprays.AddTree(skeleton, sprayed, detail, BarkTile);
+                var plainLeaves = plain.BuildLeaves("plain");
+                var sprayLeaves = withSprays.BuildLeaves("sprays");
+                try
+                {
+                    var added = (sprayLeaves.GetIndexCount(0) - plainLeaves.GetIndexCount(0)) / 3;
+                    Assert.That(added, Is.EqualTo(skeleton.Clusters.Count * sprayed.spraysPerCluster * trianglesPerSpray));
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(plainLeaves);
+                    UnityEngine.Object.DestroyImmediate(sprayLeaves);
+                }
+            }
+        }
+
         private static Vector3[] NodesOf(TreeSkeleton skeleton) =>
             skeleton.Axes.SelectMany(axis => axis.Nodes).Select(node => node.Position).ToArray();
     }

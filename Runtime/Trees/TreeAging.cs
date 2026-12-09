@@ -13,16 +13,21 @@ namespace Flora
         // Share of the shape's age by which youth has faded out, and by which old age has fully come.
         private const float YouthEnds = 0.6f;
         private const float OldAgeFull = 2.5f;
-        private const float MinRadius = 0.005f;
+        private const float MinRadius = 0.0015f;
         private const float MinSize = 0.05f;
 
         private const float YoungStemShare = 0.85f;
-        private const float YoungChildStart = 0.35f;
+        // A young tree branches from right above the ground: a sapling is a bush of shoots round its stem.
+        private const float YoungChildStart = 0.1f;
+        // A young shoot is leafy along most of its length, but not down at the ground.
+        private const float YoungLeafyShare = 0.8f;
         private const float YoungChildAngle = 40f;
-        private const float YoungCrownWidth = 0.5f;
+        private const float YoungCrownWidth = 0.7f;
         private const float YoungRise = 0.4f;
         private const float YoungStraightness = 0.4f;
-        private const int YoungChildren = 3;
+        private const int YoungChildren = 7;
+        // A seedling has only a couple of shoots; it gets all a young tree's shoots by this age, years.
+        private const float AllShootsAt = 3f;
         private const int SeedlingLeaves = 3;
         private const float SeedlingLeafShare = 0.4f;
         // A young crown's clusters are as much smaller as the tree is, down to this share of the kind's.
@@ -39,6 +44,9 @@ namespace Flora
         private const float FullCrownAt = 1.5f;
         private const float FullCrownLeafSize = 0.2f;
         private const float FullCrownLeafyShare = 0.85f;
+        // Spray cards come with a grown crown, between these shares of the shape's age; a young open crown has none.
+        private const float SpraysFrom = 0.3f;
+        private const float SpraysFull = 0.7f;
         private const float OldChildAngle = -6f;
         private const float OldCrooked = 0.2f;
         private const float OldRootFlare = 0.6f;
@@ -59,7 +67,8 @@ namespace Flora
             shape.height = Mathf.Max(MinSize, adult.height * tall);
             shape.stemRadius = Mathf.Max(MinRadius, adult.stemRadius * Mathf.Pow(tall, growth.stemThickening) * (1f + OldStemSwell * old));
             shape.orders = Mathf.Clamp(Mathf.CeilToInt(adult.orders * Mathf.Log(1f + age) / Mathf.Log(1f + growth.shapeAge)), 1, adult.orders);
-            shape.children = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(adult.children, Mathf.Min(YoungChildren, adult.children), youth)));
+            var shoots = Mathf.Lerp(adult.children, Mathf.Max(YoungChildren, adult.children), youth) * Mathf.Min(1f, age / AllShootsAt);
+            shape.children = Mathf.Max(1, Mathf.RoundToInt(shoots));
             shape.stemShare = Mathf.Lerp(adult.stemShare, Mathf.Max(adult.stemShare, YoungStemShare), youth);
             shape.childStart = Mathf.Lerp(adult.childStart, YoungChildStart, youth) * (1f - OldChildStartDrop * old);
             shape.childAngle = Mathf.Lerp(adult.childAngle, YoungChildAngle, youth) + OldChildAngle * old;
@@ -69,7 +78,14 @@ namespace Flora
             shape.stemLean = adult.stemLean * (1f - youth);
 
             shape.leavesPerCluster = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(adult.leavesPerCluster, SeedlingLeaves, youth * youth)));
-            shape.leafyShare = Mathf.Lerp(adult.leafyShare, Mathf.Max(adult.leafyShare, FullCrownLeafyShare), full);
+            shape.leafyShare = Mathf.Lerp(Mathf.Lerp(adult.leafyShare, Mathf.Max(adult.leafyShare, YoungLeafyShare), youth),
+                Mathf.Max(adult.leafyShare, FullCrownLeafyShare), full);
+            // A seedling's few leaves are flat and show their lobes; a crown's leaves fold and droop.
+            var flat = youth * youth;
+            shape.leafArch = adult.leafArch * (1f - flat);
+            shape.leafCup = adult.leafCup * (1f - flat);
+            var sprays = Mathf.SmoothStep(0f, 1f, (age / growth.shapeAge - SpraysFrom) / (SpraysFull - SpraysFrom));
+            shape.spraysPerCluster = Mathf.RoundToInt(adult.spraysPerCluster * sprays);
             var leafShare = Mathf.Lerp(1f, SeedlingLeafShare, youth * youth) * (1f + FullCrownLeafSize * full);
             shape.leafLength = adult.leafLength * leafShare;
             shape.leafWidth = adult.leafWidth * leafShare;

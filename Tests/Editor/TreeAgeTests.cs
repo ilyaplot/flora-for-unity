@@ -62,6 +62,18 @@ namespace Flora.Tests
         }
 
         [Test]
+        public void SpraysComeWithAGrownCrownAndSaplingsBranchFromTheGround()
+        {
+            var adult = new TreeShape { spraysPerCluster = 2, childStart = 0.3f };
+            var growth = new TreeGrowth { shapeAge = 50f };
+            Assert.That(TreeAging.Grow(adult, growth, 5f).spraysPerCluster, Is.EqualTo(0));
+            Assert.That(TreeAging.Grow(adult, growth, 40f).spraysPerCluster, Is.EqualTo(2));
+            var sapling = TreeAging.Grow(adult, growth, 5f);
+            Assert.That(sapling.childStart, Is.LessThan(adult.childStart * 0.5f));
+            Assert.That(sapling.children, Is.GreaterThan(adult.children));
+        }
+
+        [Test]
         public void AgeFactorsStayBetweenZeroAndOne()
         {
             var growth = new TreeGrowth();
