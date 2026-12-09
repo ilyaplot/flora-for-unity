@@ -8,8 +8,9 @@ namespace Flora
     /// <summary>How finely one tuft is built: rows along a leaf, vertices across it, and how many leaves are kept.</summary>
     public readonly struct BushDetail
     {
-        public BushDetail(int rows, int columns, int leafStep, float widthBoost, bool spikes = true)
+        public BushDetail(int rows, int columns, int leafStep, float widthBoost, bool spikes = true, float keep = 1f)
         {
+            if (keep <= 0f || keep > 1f) throw new ArgumentOutOfRangeException(nameof(keep), keep, "Keep is above 0, at most 1.");
             if (rows < 2) throw new ArgumentOutOfRangeException(nameof(rows), rows, "A leaf needs at least two rows.");
             if (columns < 2) throw new ArgumentOutOfRangeException(nameof(columns), columns, "A leaf needs at least two columns.");
             if (leafStep < 1) throw new ArgumentOutOfRangeException(nameof(leafStep), leafStep, "Leaf step starts at one.");
@@ -18,6 +19,7 @@ namespace Flora
             LeafStep = leafStep;
             WidthBoost = widthBoost;
             Spikes = spikes;
+            Keep = keep;
         }
 
         public int Rows { get; }
@@ -31,6 +33,12 @@ namespace Flora
 
         /// <summary>Whether a tuft's flower spikes are drawn at this level: far away their thin stems only flicker.</summary>
         public bool Spikes { get; }
+
+        /// <summary>Share of the leaves held, the first ones in the order far tufts drop leaves in (FloraLod.hlsl).</summary>
+        public float Keep { get; }
+
+        /// <summary>How many of a tuft's leaves this level holds; as FloraLodKeeps, at least one.</summary>
+        public int KeptOf(int count) => Math.Max(1, Mathf.CeilToInt(count * Keep));
     }
 
     /// <summary>
@@ -84,8 +92,10 @@ namespace Flora
             var spikeShape = shape.HasSpikes ? shape.spikes.StemShape(shape) : null;
             var litterShape = shape.HasLitter ? shape.litter.LyingShape(shape) : null;
             var ranks = BushLodOrder.Ranks(leaves.Length);
+            var kept = detail.KeptOf(leaves.Length);
             for (var index = 0; index < leaves.Length; index += detail.LeafStep)
             {
+                if (ranks[index] >= kept) continue;
                 var leaf = leaves[index];
                 if (leaf.Kind == LeafKind.Leaf) AddLeaf(shape, leaf, detail, ranks[index]);
                 else if (leaf.Kind == LeafKind.Litter) AddLeaf(litterShape, leaf, detail, ranks[index]);
@@ -130,8 +140,8 @@ namespace Flora
                     var across = column / (float)(detail.Columns - 1);
                     var point = leafRow.PointAcross(shape, leaf, 2f * across - 1f);
                     positions.Add(point);
-                    var across = point - leafRow.PointAcross(shape, leaf, 0f);
-                    lodData.Add(new Vector4(across.x, across.y, across.z, lodRank));
+                    var fromMidrib = point - leafRow.PointAcross(shape, leaf, 0f);
+                    lodData.Add(new Vector4(fromMidrib.x, fromMidrib.y, fromMidrib.z, lodRank));
                     leafUvs.Add(new Vector2(across, leafRow.BladeAlong));
                     bendUvs.Add(new Vector2(along, leaf.Random));
                     colors.Add(new Color(leaf.Random, shade, open, KindMark(leaf.Kind)));

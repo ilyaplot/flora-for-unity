@@ -7,6 +7,8 @@ namespace Flora
     [Serializable]
     public sealed class BushLevel
     {
+        private const float MinKeep = 0.02f;
+
         private const int MinRows = 2;
         private const int MinColumns = 2;
 
@@ -39,7 +41,10 @@ namespace Flora
         [Tooltip("Whether flower spikes are drawn at this level.")]
         public bool spikes;
 
-        public BushDetail ToDetail() => new BushDetail(rows, columns, leafStep, widthBoost, spikes);
+        [Tooltip("Share of the leaves this level holds, the first ones in the order far tufts drop leaves in. Set it no lower than the share the material's levels of detail draw where this level starts, or leaves pop out.")]
+        [Range(MinKeep, 1f)] public float keep = 1f;
+
+        public BushDetail ToDetail() => new BushDetail(rows, columns, leafStep, widthBoost, spikes, keep);
     }
 
     /// <summary>
