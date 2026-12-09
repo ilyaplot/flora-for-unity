@@ -93,6 +93,9 @@ namespace Flora
         [Tooltip("How far each leaf curves to one side on its way out, degrees at most: grass blades cross each other instead of all running straight from the middle.")]
         [Range(0f, MaxSweep)] public float sweep;
 
+        [Tooltip("How the leaves leave the base: 0 - each heads out for its tip at once, 1 - they rise together like a sheaf and arch out only near the top.")]
+        [Range(0f, 1f)] public float rise;
+
         [Tooltip("Turn leaves that would pass through each other apart. Off for grass: hundreds of thin blades cross unseen, and the check would take long.")]
         public bool untangle = true;
 
@@ -123,6 +126,7 @@ namespace Flora
             Require(arch >= MinArch && arch <= MaxArch, nameof(arch), arch);
             Require(crown >= DefaultCrown && crown <= MaxCrown, nameof(crown), crown);
             Require(sweep >= 0f && sweep <= MaxSweep, nameof(sweep), sweep);
+            Require(rise >= 0f && rise <= 1f, nameof(rise), rise);
             spikes?.Validate();
             litter?.Validate();
         }
