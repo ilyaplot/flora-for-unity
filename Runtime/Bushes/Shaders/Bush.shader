@@ -78,6 +78,11 @@ Shader "Flora/Bush"
 
         [Header(Motion)]
         _TuftHeight ("Tuft Height (m)", Float) = 0.5
+        [Header(Each tuft its own shape)]
+        _TuftLean ("Leans To One Side, Share Of Height", Range(0, 1)) = 0
+        _TuftLobes ("Lobes And Hollows Around", Range(0, 1)) = 0
+        _TuftFlatTop ("Flat Top", Range(0, 1)) = 0
+        _LodgedShare ("Leaves Lying Lodged, Share", Range(0, 0.5)) = 0
         _WindLean ("Lean In Gusts (m)", Float) = 0.035
         _SwayAmount ("Sway (m)", Float) = 0.012
         _SwaySpeed ("Sway Speed", Float) = 1.6

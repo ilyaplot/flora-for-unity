@@ -72,6 +72,10 @@ CBUFFER_START(UnityPerMaterial)
     float _PlaceVariation;
     float _PlaceFrequency;
     float _TuftHeight;
+    float _TuftLean;
+    float _TuftLobes;
+    float _TuftFlatTop;
+    float _LodgedShare;
     float _WindLean;
     float _SwayAmount;
     float _SwaySpeed;
@@ -104,6 +108,27 @@ float _FadeDistance;
 #define BUSH_TURN_SALT 1.0
 #define BUSH_LENGTH_SALT 2.0
 #define BUSH_LEAN_SALT 3.0
+// Each tuft's own shape (ShapeTuft): seeded by where it grows, so no two tufts side by side are alike.
+#define BUSH_TUFT_PLACE_SCALE 0.731
+#define BUSH_TUFT_LEAN_DIRECTION_SALT 11.0
+#define BUSH_TUFT_LEAN_AMOUNT_SALT 12.0
+#define BUSH_TUFT_LOBE_COUNT_SALT 13.0
+#define BUSH_TUFT_LOBE_PHASE_SALT 14.0
+#define BUSH_TUFT_FLAT_SALT 15.0
+#define BUSH_LODGED_SALT 16.0
+// A tuft leans at least this share of the most it may.
+#define BUSH_TUFT_LEAST_LEAN 0.3
+// A leaning tuft is lower by this share of its lean.
+#define BUSH_TUFT_LEAN_DROP 0.35
+// One to three lobes around the tuft, higher and wider than the hollows between them.
+#define BUSH_TUFT_MOST_LOBES 3.0
+#define BUSH_TUFT_LOBE_HEIGHT 0.35
+#define BUSH_TUFT_LOBE_REACH 0.22
+// A flat top starts this far down the tuft's height at most, and keeps this share of what rises above it.
+#define BUSH_TUFT_FLAT_DEPTH 0.4
+#define BUSH_TUFT_FLAT_KEEP 0.35
+// A lodged leaf lies low, no further out than the others.
+#define BUSH_LODGED_HEIGHT 0.55
 // Places: the noise sits mostly between these values; they are stretched to -1..1.
 #define BUSH_PLACE_LOW 0.25
 #define BUSH_PLACE_HIGH 0.75
@@ -170,6 +195,34 @@ void setup()
 
 // Every tuft is built from a few meshes; this makes each of its leaves its own: a little turned about the tuft's axis,
 // longer or shorter, leaning out or standing up. Works in the tuft's own space, before it is placed.
+// Each tuft's own irregular shape, so tufts are not alike geometric balls: its leaves lean one way, more at the top;
+// one to three lobes rise around it with hollows between; its top may be flattened; a few leaves lie lodged on the
+// ground. All of it is off at 0, and the depth passes shape the tuft the same way, so its shadow matches.
+float3 ShapeTuft(float3 positionOS, float leafRandom, BushInstance tuft)
+{
+    float tuftSeed = FloraHash21(tuft.position.xz * BUSH_TUFT_PLACE_SCALE);
+    float height = max(_TuftHeight, BUSH_MIN_SCALE);
+
+    float lodged = step(FloraHash21(float2(leafRandom * BUSH_LEAF_SEED_SCALE, tuftSeed + BUSH_LODGED_SALT)), _LodgedShare);
+    positionOS.y *= lerp(1.0, BUSH_LODGED_HEIGHT, lodged);
+
+    float lobeCount = floor(1.0 + FloraHash21(float2(tuftSeed, BUSH_TUFT_LOBE_COUNT_SALT)) * BUSH_TUFT_MOST_LOBES);
+    float lobePhase = FloraHash21(float2(tuftSeed, BUSH_TUFT_LOBE_PHASE_SALT)) * TWO_PI;
+    float lobe = cos(atan2(positionOS.z, positionOS.x) * lobeCount + lobePhase) * _TuftLobes;
+    positionOS.y *= 1.0 + lobe * BUSH_TUFT_LOBE_HEIGHT;
+    positionOS.xz *= 1.0 + lobe * BUSH_TUFT_LOBE_REACH;
+
+    float flatTop = height * (1.0 - _TuftFlatTop * BUSH_TUFT_FLAT_DEPTH * FloraHash21(float2(tuftSeed, BUSH_TUFT_FLAT_SALT)));
+    positionOS.y -= max(positionOS.y - flatTop, 0.0) * (1.0 - BUSH_TUFT_FLAT_KEEP);
+
+    float rise = saturate(positionOS.y / height);
+    float leanAngle = FloraHash21(float2(tuftSeed, BUSH_TUFT_LEAN_DIRECTION_SALT)) * TWO_PI;
+    float lean = _TuftLean * lerp(BUSH_TUFT_LEAST_LEAN, 1.0, FloraHash21(float2(tuftSeed, BUSH_TUFT_LEAN_AMOUNT_SALT)));
+    positionOS.xz += float2(cos(leanAngle), sin(leanAngle)) * (lean * height * rise * rise);
+    positionOS.y *= 1.0 - lean * BUSH_TUFT_LEAN_DROP * rise;
+    return positionOS;
+}
+
 float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, BushInstance tuft)
 {
     float leafSeed = leafRandom * BUSH_LEAF_SEED_SCALE + tuft.tint * BUSH_TUFT_SEED_SCALE;
@@ -186,7 +239,7 @@ float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, Bush
 
     float2 normalAcross = float2(normalOS.x * cosine - normalOS.z * sine, normalOS.x * sine + normalOS.z * cosine);
     normalOS = normalize(float3(normalAcross.x / spreadScale, normalOS.y / heightScale, normalAcross.y / spreadScale));
-    return float3(across.x * spreadScale, positionOS.y * heightScale, across.y * spreadScale);
+    return ShapeTuft(float3(across.x * spreadScale, positionOS.y * heightScale, across.y * spreadScale), leafRandom, tuft);
 }
 
 // Where a leaf reads the push: out from the tuft's centre in the leaf's direction. Every vertex of the leaf reads
