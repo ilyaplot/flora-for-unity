@@ -1,0 +1,105 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Flora
+{
+    /// <summary>
+    /// Grows the stems of one cactus from its shape: the columns rise from the ground, leaning ones turn up along an
+    /// arc; arms leave the first column sideways, rising a little, go out and turn up. Lower cacti are thinner and
+    /// have fewer arms; only grown ones have them at all.
+    /// </summary>
+    public static class CactusGrowth
+    {
+        // Axis points this far apart follow the tightest arm bend smoothly.
+        private const float AxisStep = 0.05f;
+        // Columns start this deep below the foot, so a slope leaves no gap under them.
+        private const float GroundSink = 0.3f;
+        private const float YoungRadiusShare = 0.75f;
+        private const float MinLeanShare = 0.4f;
+        private const float ArmAngleJitter = 0.35f;
+        private const float MinArmShare = 0.3f;
+        private const float ArmThicknessJitter = 0.08f;
+        // An arm needs room above where it leaves the column to turn up and end in a dome.
+        private const float ArmRoomInRadii = 3f;
+        private const float StepsSafety = 4f;
+        private const float FullTurn = 2f * Mathf.PI;
+
+        /// <param name="height">This cactus's height, metres; a full-grown one is <see cref="CactusShape.height"/>.</param>
+        public static List<CactusStem> Grow(CactusShape shape, float height, uint seed)
+        {
+            shape.Validate();
+            var random = new FloraRandom(seed);
+            var grown = Mathf.Clamp01(height / shape.height);
+            var radius = shape.radius * Mathf.Lerp(YoungRadiusShare, 1f, grown);
+            var bark = shape.bark * height * Mathf.InverseLerp(shape.armsFromHeight, shape.height, height);
+            var stems = new List<CactusStem>();
+            AddColumns(stems, shape, height, radius, bark, ref random);
+            AddArms(stems, shape, height, radius, ref random);
+            return stems;
+        }
+
+        private static void AddColumns(List<CactusStem> stems, CactusShape shape, float height, float radius, float bark,
+            ref FloraRandom random)
+        {
+            var spread = shape.columnSpread * Mathf.Clamp01(height / shape.height);
+            var firstAngle = random.Value() * FullTurn;
+            for (var column = 0; column < shape.columns; column++)
+            {
+                var single = shape.columns == 1;
+                var angle = firstAngle + (column + random.Value() * ArmAngleJitter) * FullTurn / shape.columns;
+                var out2D = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                var foot = single ? Vector3.zero : out2D * (spread * Mathf.Sqrt(random.Value()));
+                var lean = single ? 0f : shape.columnLean * random.Range(MinLeanShare, 1f) * Mathf.Deg2Rad;
+                var direction = Vector3.up * Mathf.Cos(lean) + out2D * Mathf.Sin(lean);
+                var top = column == 0 ? height : height * random.Range(shape.shortestColumn, 1f);
+                var axis = Walk(foot + Vector3.down * GroundSink, direction, 0f, shape.columnBend, top);
+                stems.Add(new CactusStem(axis, radius, random.Value(), 0f, bark));
+            }
+        }
+
+        private static void AddArms(List<CactusStem> stems, CactusShape shape, float height, float radius, ref FloraRandom random)
+        {
+            if (shape.arms == 0 || height < shape.armsFromHeight) return;
+            var grown = Mathf.InverseLerp(shape.armsFromHeight, shape.height, height);
+            var count = Mathf.RoundToInt(shape.arms * Mathf.Lerp(MinArmShare, 1f, grown) * random.Range(MinArmShare, 1f));
+            var column = stems[0];
+            var firstAngle = random.Value() * FullTurn;
+            var rise = shape.armRise * Mathf.Deg2Rad;
+            for (var arm = 0; arm < count; arm++)
+            {
+                var angle = firstAngle + (arm + random.Range(-ArmAngleJitter, ArmAngleJitter)) * FullTurn / count;
+                var out2D = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                var from = height * random.Range(shape.armLowest, shape.armHighest);
+                var start = new Vector3(column.Base.x, from, column.Base.z);
+                var armRadius = radius * shape.armThickness * random.Range(1f - ArmThicknessJitter, 1f + ArmThicknessJitter);
+                var top = Mathf.Max(height * random.Range(shape.armTopLowest, shape.armTopHighest),
+                    from + shape.armBend + armRadius * ArmRoomInRadii);
+                var direction = out2D * Mathf.Cos(rise) + Vector3.up * Mathf.Sin(rise);
+                var axis = Walk(start, direction, Mathf.Max(0f, shape.armReach - shape.armBend), shape.armBend, top);
+                stems.Add(new CactusStem(axis, armRadius, random.Value(), radius, 0f));
+            }
+        }
+
+        /// <summary>
+        /// Axis that goes along <paramref name="direction"/> until it is <paramref name="turnAfter"/> metres out
+        /// sideways, then turns up along an arc of <paramref name="bend"/> metres and rises to <paramref name="top"/>.
+        /// </summary>
+        public static List<Vector3> Walk(Vector3 start, Vector3 direction, float turnAfter, float bend, float top)
+        {
+            var axis = new List<Vector3> { start };
+            var position = start;
+            var heading = direction.normalized;
+            var turnPerStep = AxisStep / bend;
+            var maxSteps = Mathf.CeilToInt((Mathf.Abs(top - start.y) + turnAfter + bend) * StepsSafety / AxisStep) + 1;
+            for (var step = 0; step < maxSteps && position.y < top; step++)
+            {
+                var sideways = new Vector2(position.x - start.x, position.z - start.z).magnitude;
+                if (sideways >= turnAfter) heading = Vector3.RotateTowards(heading, Vector3.up, turnPerStep, 0f);
+                position += heading * AxisStep;
+                axis.Add(position);
+            }
+
+            return axis;
+        }
+    }
+}
