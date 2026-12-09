@@ -4,18 +4,18 @@ using UnityEngine;
 
 namespace Flora
 {
-    /// <summary>Finds the tufts near a point without looking at all of them: tufts sorted into square cells on the ground.</summary>
-    public sealed class BushGrid
+    /// <summary>Finds the plants near a point without looking at all of them: plants sorted into square cells on the ground.</summary>
+    public sealed class FloraGrid
     {
         private const int CellKeyShift = 32;
 
-        private readonly IReadOnlyList<BushInstance> tufts;
+        private readonly IReadOnlyList<FloraInstance> tufts;
         private readonly float cellSize;
         private readonly float tuftRadius;
         private readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>();
 
         /// <param name="tuftRadius">Reach of a tuft at scale 1, metres.</param>
-        public BushGrid(IReadOnlyList<BushInstance> tufts, float tuftRadius)
+        public FloraGrid(IReadOnlyList<FloraInstance> tufts, float tuftRadius)
         {
             this.tufts = tufts ?? throw new ArgumentNullException(nameof(tufts));
             if (tuftRadius <= 0f) throw new ArgumentOutOfRangeException(nameof(tuftRadius), tuftRadius, "A tuft needs a reach.");

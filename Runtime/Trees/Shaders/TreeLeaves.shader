@@ -18,10 +18,12 @@ Shader "Flora/TreeLeaves"
         _DryColor ("Dry Colour", Color) = (0.45, 0.4, 0.18, 1)
         _PatchFrequency ("Colour Patches Per Meter", Float) = 0.35
         _PatchDry ("Dry Patches", Range(0, 1)) = 0
+        _PatchShade ("Shade In Patches (1 - none)", Range(0, 1)) = 1
 
         [Header(Light)]
         _Wrap ("Soft Light", Range(0, 1)) = 0.4
         _ShadowSoftness ("Shadow Softness", Range(0, 1)) = 0.2
+        _FarSelfShadow ("Far Crown Self Shadow", Range(0, 1)) = 0.65
         _TranslucencyColor ("Light Through Leaf", Color) = (0.65, 0.85, 0.2, 1)
         _Translucency ("Translucency", Range(0, 2)) = 0.6
         _NormalSoftening ("Round Crown Shading", Range(0, 1)) = 0.55
@@ -138,8 +140,8 @@ Shader "Flora/TreeLeaves"
 
         Pass
         {
-            Name "FloraTreeBake"
-            Tags { "LightMode" = "FloraTreeBake" }
+            Name "FloraImpostorBake"
+            Tags { "LightMode" = "FloraImpostorBake" }
             ZWrite On
             ZTest LEqual
 

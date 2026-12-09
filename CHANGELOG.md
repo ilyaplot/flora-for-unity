@@ -4,7 +4,12 @@
 
 ### Added
 - Shared foliage shading in `Runtime/Common/Shaders`: `FloraFoliageLighting.hlsl` (wrapped sun, soft shadows, sky light, small highlight, light through thin leaves, grass colour patches), `FloraDetailFade.hlsl` and `FloraFoliageDepth.hlsl` (shadow caster position, depth-normals). Every plant type lights itself with them; `Flora/Bush` already does, unchanged on screen.
+- `FloraTrees`, `Flora/TreeBark` and `Flora/TreeLeaves`: trees and branchy bushes grown in code from `TreeShape` (stems, branch orders, children along or at the tip of their parent, crown outline, leaf card clusters facing out or pointing out), scattered as a grove, drawn at three detail levels and as far pictures to 300 m. `TreeMotion`: the stem sways slowly, limbs and twigs faster, leaves tremble; gusts run through the crown, pushes bend limbs and leaves and hardly the stem.
+- Far pictures shared by every plant type: `Flora/Impostor`, baked at build time from a plant shader's `FloraImpostorBake` pass into colour and facing atlases and lit by the scene's sun.
 - `BushShape`: leaf stalks, rounder leaves, narrower young leaves; leaves are turned apart when the tuft is built so they never pass through each other. `Flora/Bush`: pale stripes in bunches, a coloured underside and a pearly sheen.
+
+### Changed
+- Placement, GPU culling and detail levels moved from `Bushes` to `Runtime/Common` for every plant type, unchanged on screen: `BushInstance`, `BushScatter`, `BushScatterSettings` and `BushGrid` are now `FloraInstance`, `FloraScatter`, `FloraScatterSettings` and `FloraGrid`; `BushCull.compute` is `Runtime/Common/Shaders/FloraCull.compute` (same GUID). The renderer draws several parts of a plant (bark, leaves, far picture) from one culling pass.
 
 ## [0.2.0] - 2026-12-08
 

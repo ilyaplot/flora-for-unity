@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace Flora
 {
-    /// <summary>One tuft on the ground, laid out exactly as the bush shaders read it.</summary>
+    /// <summary>One plant on the ground (a tuft, a bush, a tree), laid out exactly as the Flora shaders read it.</summary>
     [StructLayout(LayoutKind.Sequential)]
-    public readonly struct BushInstance
+    public readonly struct FloraInstance
     {
         public const int Stride = sizeof(float) * 8;
 
-        public BushInstance(Vector3 position, float yaw, float scale, float heightScale, float tint, int variant)
+        public FloraInstance(Vector3 position, float yaw, float scale, float heightScale, float tint, int variant)
         {
             Position = position;
             Yaw = yaw;
@@ -19,7 +19,7 @@ namespace Flora
             Variant = (uint)variant;
         }
 
-        /// <summary>Where the tuft grows out of the ground.</summary>
+        /// <summary>Where the plant grows out of the ground.</summary>
         public Vector3 Position { get; }
 
         /// <summary>Turn around the vertical, radians.</summary>
@@ -31,10 +31,10 @@ namespace Flora
         /// <summary>Extra height on top of <see cref="Scale"/>: above 1 taller and narrower looking, below 1 squatter.</summary>
         public float HeightScale { get; }
 
-        /// <summary>0..1, picks this tuft's shade of green and its sway phase.</summary>
+        /// <summary>0..1, picks this plant's shade of green and its sway phase.</summary>
         public float Tint { get; }
 
-        /// <summary>Which of the kind's prebuilt tufts this one is.</summary>
+        /// <summary>Which of the kind's prebuilt variants this one is.</summary>
         public uint Variant { get; }
     }
 }

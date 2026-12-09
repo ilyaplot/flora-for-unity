@@ -8,7 +8,8 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Wind/Shaders/FloraWind.hlsl"
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraNoise.hlsl"
-#include "Packages/com.ilyaplot.flora/Runtime/Bushes/Shaders/BushInstance.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraDetailFade.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraInstancing.hlsl"
 
 TEXTURE2D(_BaseMap);
 SAMPLER(sampler_BaseMap);
@@ -37,6 +38,8 @@ CBUFFER_START(UnityPerMaterial)
     half _SpecularPower;
     float _PatchFrequency;
     float _PatchDry;
+    half _PatchShade;
+    half _FarSelfShadow;
     float _CrownCentreShare;
     float _DetailFadeStart;
     float _DetailFadeEnd;
@@ -59,13 +62,6 @@ CBUFFER_START(UnityPerMaterial)
     float _PushHighShare;
 CBUFFER_END
 
-StructuredBuffer<BushInstance> _Instances;
-StructuredBuffer<uint> _Visible;
-uint _VisibleOffset;
-float _MaxDistance;
-float _FadeDistance;
-
-#define TREE_MIN_SCALE 0.0001
 #define TREE_TWO_PI 6.28318530718
 #define TREE_CALM_SHARE 0.35
 #define TREE_LIMB_LIFT 0.35
@@ -83,25 +79,13 @@ struct TreeWindInput
     float3 normalWS;
 };
 
-BushInstance CurrentTree()
-{
-    #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
-        return _Instances[_Visible[_VisibleOffset + unity_InstanceID]];
-    #else
-        BushInstance none = (BushInstance)0;
-        none.scale = 1;
-        none.heightScale = 1;
-        return none;
-    #endif
-}
-
 // 0 near the camera, 1 where the crown is shaded as one shape without single-leaf detail.
 float TreeDetailFade(float3 treePosition)
 {
-    return smoothstep(_DetailFadeStart, _DetailFadeEnd, distance(treePosition, _WorldSpaceCameraPos));
+    return FloraDetailFade(treePosition, _DetailFadeStart, _DetailFadeEnd);
 }
 
-float3 TreeCrownCentre(BushInstance tree)
+float3 TreeCrownCentre(FloraInstance tree)
 {
     return tree.position + float3(0, _TreeHeight * tree.scale * tree.heightScale * _CrownCentreShare, 0);
 }
@@ -110,39 +94,20 @@ float3 TreeCrownCentre(BushInstance tree)
 void setup()
 {
     #if defined(UNITY_PROCEDURAL_INSTANCING_ENABLED)
-        BushInstance tree = CurrentTree();
-        float fade = saturate((_MaxDistance - length(tree.position - _WorldSpaceCameraPos)) / max(_FadeDistance, TREE_MIN_SCALE));
-        float scale = max(tree.scale * fade, TREE_MIN_SCALE);
-        float height = scale * tree.heightScale;
-        float cosine = cos(tree.yaw);
-        float sine = sin(tree.yaw);
-        float3 position = tree.position;
-
-        unity_ObjectToWorld = float4x4(
-            cosine * scale, 0, sine * scale, position.x,
-            0, height, 0, position.y,
-            -sine * scale, 0, cosine * scale, position.z,
-            0, 0, 0, 1);
-
-        float3 inverseRow0 = float3(cosine, 0, -sine) / scale;
-        float3 inverseRow1 = float3(0, 1, 0) / height;
-        float3 inverseRow2 = float3(sine, 0, cosine) / scale;
-        unity_WorldToObject = float4x4(
-            inverseRow0, -dot(inverseRow0, position),
-            inverseRow1, -dot(inverseRow1, position),
-            inverseRow2, -dot(inverseRow2, position),
-            0, 0, 0, 1);
+        FloraInstance tree = FloraCurrentInstance();
+        float scale = FloraShrunkScale(tree);
+        FloraPlaceInstance(tree, scale, scale * tree.heightScale);
     #endif
 }
 
 // Moves a vertex of the tree with the wind and the pushes, in world space.
-float3 BendTree(TreeWindInput input, float3 positionWS, BushInstance tree)
+float3 BendTree(TreeWindInput input, float3 positionWS, FloraInstance tree)
 {
     float time = _Time.y;
     float2 wind = FloraWindDirection();
     float2 side = float2(-wind.y, wind.x);
-    float height = max(_TreeHeight * tree.scale * tree.heightScale, TREE_MIN_SCALE);
-    float heightShare = saturate(input.positionOS.y / max(_TreeHeight, TREE_MIN_SCALE));
+    float height = max(_TreeHeight * tree.scale * tree.heightScale, FLORA_MIN_SCALE);
+    float heightShare = saturate(input.positionOS.y / max(_TreeHeight, FLORA_MIN_SCALE));
     float treeGust = FloraGust(tree.position);
     // Gusts run through the crown: each limb catches the gust where it is.
     float gust = FloraGust(positionWS);
@@ -153,7 +118,7 @@ float3 BendTree(TreeWindInput input, float3 positionWS, BushInstance tree)
     float2 offset = wind * (treeGust * _TrunkLean + trunkSway) * trunkBend * tree.scale;
 
     // A limb swings about where it leaves the stem, faster; a little up and down too.
-    float limbShare = saturate(input.limb.x / max(_LimbLength, TREE_MIN_SCALE));
+    float limbShare = saturate(input.limb.x / max(_LimbLength, FLORA_MIN_SCALE));
     float limbBend = limbShare * limbShare;
     float limbPhase = input.limb.y * TREE_TWO_PI;
     float limbSwing = sin(time * _LimbSwaySpeed + limbPhase) * _LimbSway * (TREE_CALM_SHARE + gust);
@@ -162,13 +127,13 @@ float3 BendTree(TreeWindInput input, float3 positionWS, BushInstance tree)
     float lift = limbLift * limbBend * tree.scale;
 
     // Twigs flick on their own, faster still, partly across the wind.
-    float twigShare = saturate(input.twig.x / max(_TwigLength, TREE_MIN_SCALE));
+    float twigShare = saturate(input.twig.x / max(_TwigLength, FLORA_MIN_SCALE));
     float twigSwing = sin(time * _TwigSwaySpeed + input.twig.y * TREE_TWO_PI) * _TwigSway * (TREE_CALM_SHARE + gust) * twigShare;
     offset += (wind + side * TREE_TWIG_SIDE) * twigSwing * tree.scale;
 
     // A push bends limbs, twigs and leaves; the stem hardly. It is felt most low down, where it happens.
     float aboveGround = positionWS.y - tree.position.y;
-    float pushReach = lerp(_PushHighShare, 1.0, saturate(1.0 - aboveGround / max(_PushHeight, TREE_MIN_SCALE)));
+    float pushReach = lerp(_PushHighShare, 1.0, saturate(1.0 - aboveGround / max(_PushHeight, FLORA_MIN_SCALE)));
     float2 push = FloraPush(positionWS) * _PushResponse * pushReach;
     offset += push * saturate(trunkBend * _PushTrunk + limbBend + twigShare);
 
@@ -179,7 +144,7 @@ float3 BendTree(TreeWindInput input, float3 positionWS, BushInstance tree)
     // Leaves tremble across their face; the tip more than the stalk end.
     float flutterAmount = _FlutterAmount * (TREE_CALM_SHARE + gust + length(push));
     float flutter = sin(time * _FlutterSpeed + input.leaf.y * TREE_FLUTTER_LEAF_PHASE + input.leaf.x * TREE_FLUTTER_ALONG_PHASE)
-                    * flutterAmount * (0.5 + input.leaf.x * 0.5) * step(TREE_MIN_SCALE, input.leaf.y)
+                    * flutterAmount * (0.5 + input.leaf.x * 0.5) * step(FLORA_MIN_SCALE, input.leaf.y)
                     * (1.0 - TreeDetailFade(tree.position));
     return bent + input.normalWS * flutter * tree.scale;
 }

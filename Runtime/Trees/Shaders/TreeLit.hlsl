@@ -1,16 +1,9 @@
 #ifndef FLORA_TREE_LIT_INCLUDED
 #define FLORA_TREE_LIT_INCLUDED
 
-// Bark and leaves lit the way Flora grass and bushes are lit, so a tree sits in the same scene: soft wrapped sun,
-// soft shadows, sky light darkened inside the crown, light through the leaves, a small highlight and no sky
-// reflection. Far away the crown is shaded as one round shape, so single leaves do not flicker.
+// Bark and leaves of a tree: their own colour, relief and cut-out; the light is the one every Flora plant shares.
 
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "TreeSurface.hlsl"
-
-#define TREE_TRANSLUCENCY_POWER 3.0
-#define TREE_TRANSLUCENCY_SPREAD 0.5
-#define TREE_FAR_SELF_SHADOW 0.65
 
 struct Attributes
 {
@@ -43,7 +36,7 @@ Varyings LitVertex(Attributes input)
 {
     Varyings output = (Varyings)0;
     UNITY_SETUP_INSTANCE_ID(input);
-    BushInstance tree = CurrentTree();
+    FloraInstance tree = FloraCurrentInstance();
 
     float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
     float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
@@ -70,35 +63,29 @@ Varyings LitVertex(Attributes input)
 // Light on a point of the tree; fade - 0 near, 1 where single leaves are no longer drawn apart.
 half3 LightTreeSurface(TreeSurface surface, float3 positionWS, float4 positionCS, half fade)
 {
-    half3 albedo = surface.albedo;
-    half3 normalWS = surface.normalWS;
-    half3 viewDirectionWS = GetWorldSpaceNormalizeViewDir(positionWS);
-    half directOcclusion = 1.0;
-    half indirectOcclusion = surface.openness;
-    #if defined(_SCREEN_SPACE_OCCLUSION)
-        AmbientOcclusionFactor screenOcclusion = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(positionCS));
-        directOcclusion = screenOcclusion.directAmbientOcclusion;
-        indirectOcclusion *= screenOcclusion.indirectAmbientOcclusion;
-    #endif
-
-    Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS));
-    half shadow = lerp(sun.shadowAttenuation, 1.0, _ShadowSoftness);
+    FloraFoliageSurface foliage;
+    foliage.albedo = surface.albedo;
+    foliage.normalWS = surface.normalWS;
+    foliage.positionWS = positionWS;
+    foliage.positionCS = positionCS;
+    foliage.skyOpen = surface.openness;
+    foliage.fade = fade;
+    FloraFoliageSettings settings;
+    settings.wrap = _Wrap;
+    settings.shadowSoftness = _ShadowSoftness;
+    settings.specularPower = _SpecularPower;
+    settings.specularStrength = _SpecularStrength;
     #if defined(TREE_LEAVES)
-        shadow *= lerp(1.0, TREE_FAR_SELF_SHADOW, fade);
+        foliage.gloss = 1.0 - fade;
+        foliage.translucency = _TranslucencyColor.rgb * _Translucency;
+        settings.farSelfShadow = _FarSelfShadow;
+    #else
+        // Bark is thick and dull, and a far stem is too thin to shade itself.
+        foliage.gloss = 0;
+        foliage.translucency = 0;
+        settings.farSelfShadow = 1;
     #endif
-    half wrapped = saturate((dot(normalWS, sun.direction) + _Wrap) / (1.0 + _Wrap));
-    half3 color = albedo * sun.color * (wrapped * shadow * directOcclusion);
-
-    #if defined(TREE_LEAVES)
-        half through = pow(saturate(dot(viewDirectionWS, -sun.direction)), TREE_TRANSLUCENCY_POWER)
-                       * saturate(dot(-normalWS, sun.direction) + TREE_TRANSLUCENCY_SPREAD);
-        color += albedo * _TranslucencyColor.rgb * sun.color * (sun.shadowAttenuation * through * _Translucency * surface.openness);
-        half3 halfDirection = normalize(sun.direction + viewDirectionWS);
-        half highlight = pow(saturate(dot(normalWS, halfDirection)), _SpecularPower) * _SpecularStrength * (1.0 - fade);
-        color += sun.color * (highlight * sun.shadowAttenuation);
-    #endif
-
-    return color + SampleSH(normalWS) * indirectOcclusion * albedo;
+    return FloraLightFoliage(foliage, settings).color;
 }
 
 half4 LitFragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target

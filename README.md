@@ -36,6 +36,8 @@ Occlusion culling reads the depth of the previous frame. The component adds its 
 
 For leafy tufts add `FloraBushes`, give it a material with the `Flora/Bush` shader and a Terrain, and set the shape and the groups in the inspector. Put `FloraToucher` on a character so plants part under its feet and tufts raise an event when it walks into them. See [Wind, pushes and leafy tufts](Documentation~/Feature_Wind_Pushes_and_Bushes.md).
 
+For trees and branchy bushes add `FloraTrees`, give it a bark material (`Flora/TreeBark`), a leaf material (`Flora/TreeLeaves`) and a Terrain, and set the tree's shape, motion and grove in the inspector. See [Trees and branchy bushes](Documentation~/Feature_Trees.md).
+
 More detail on each part is in [Documentation~](Documentation~/Features_Overview.md).
 
 ## Scripting

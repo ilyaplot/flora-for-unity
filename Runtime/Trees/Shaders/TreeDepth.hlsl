@@ -4,10 +4,9 @@
 // Shadow, depth and depth-normals passes: the same swaying tree as the lit pass; leaves cut out by the texture.
 
 #if defined(TREE_SHADOW_PASS)
-    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-    float3 _LightDirection;
-    float3 _LightPosition;
+    #define FLORA_SHADOW_PASS
 #endif
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraFoliageDepth.hlsl"
 
 struct DepthAttributes
 {
@@ -29,7 +28,7 @@ struct DepthVaryings
 
 float3 BentPosition(DepthAttributes input, out float3 normalWS)
 {
-    BushInstance tree = CurrentTree();
+    FloraInstance tree = FloraCurrentInstance();
     normalWS = TransformObjectToWorldNormal(input.normalOS);
     TreeWindInput wind;
     wind.positionOS = input.positionOS.xyz;
@@ -57,18 +56,7 @@ DepthVaryings ShadowVertex(DepthAttributes input)
     DepthVaryings output = (DepthVaryings)0;
     UNITY_SETUP_INSTANCE_ID(input);
     float3 normalWS;
-    float3 positionWS = BentPosition(input, normalWS);
-    #if _CASTING_PUNCTUAL_LIGHT_SHADOW
-        float3 lightDirectionWS = normalize(_LightPosition - positionWS);
-    #else
-        float3 lightDirectionWS = _LightDirection;
-    #endif
-    output.positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
-    #if UNITY_REVERSED_Z
-        output.positionCS.z = min(output.positionCS.z, output.positionCS.w * UNITY_NEAR_CLIP_VALUE);
-    #else
-        output.positionCS.z = max(output.positionCS.z, output.positionCS.w * UNITY_NEAR_CLIP_VALUE);
-    #endif
+    output.positionCS = FloraShadowClipPosition(BentPosition(input, normalWS), normalWS);
     output.normalWS = normalWS;
     output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
     return output;
@@ -91,8 +79,7 @@ half DepthFragment(DepthVaryings input) : SV_Target
 half4 NormalsFragment(DepthVaryings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
 {
     ClipLeaf(input.uv);
-    float3 normalWS = normalize(input.normalWS) * (IS_FRONT_VFACE(face, 1.0, -1.0));
-    return half4(normalWS, 0);
+    return FloraFacingNormal(input.normalWS, IS_FRONT_VFACE(face, true, false));
 }
 
 #endif

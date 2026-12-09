@@ -4,11 +4,7 @@
 // What a point of bark or leaf is before light falls on it: its colour, which way it faces, how open to the sky it
 // is; leaves are cut out of their card here. Shared by the lit pass and the bake of the far picture.
 
-#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
-
-#define TREE_PATCH_DRY_LOW 0.5
-#define TREE_PATCH_DRY_HIGH 0.75
-#define TREE_DRY_LIGHTNESS 2.0
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraFoliageLighting.hlsl"
 
 struct TreeSurfaceInput
 {
@@ -55,8 +51,7 @@ TreeSurface TreeSurfaceOf(TreeSurfaceInput input)
     #if defined(TREE_LEAVES)
         albedo *= 1.0 + (input.shade.w * 2.0 - 1.0) * _LeafLightness * (1.0 - fade);
         if (!input.frontFace) albedo *= _BackColor.rgb;
-        albedo = lerp(albedo, _DryColor.rgb * Luminance(albedo) * TREE_DRY_LIGHTNESS,
-                      smoothstep(TREE_PATCH_DRY_LOW, TREE_PATCH_DRY_HIGH, input.patch) * _PatchDry);
+        albedo = FloraPatchTint(albedo, input.patch, _PatchShade, _DryColor.rgb, _PatchDry);
     #endif
     // Deep inside the crown less sky reaches.
     surface.openness = input.shade.x;

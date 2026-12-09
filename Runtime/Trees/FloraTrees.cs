@@ -4,12 +4,12 @@ using UnityEngine;
 namespace Flora
 {
     /// <summary>
-    /// A grove of one kind of tree or branchy bush around this object, laid out by <see cref="BushScatter"/>. The trees are grown in code from
-    /// <see cref="Shape"/>, a few variants so neighbours differ, built at three detail levels and drawn on the GPU
-    /// without a GameObject per tree: bark with one material, leaves with another. Furthest away each tree is a flat
-    /// picture of itself, baked from several sides when the grove is built and lit by the scene's sun. They sway with the scene's
-    /// <see cref="FloraWind"/>: the stem slowly and little, the limbs faster, the leaves tremble; pushes bend limbs and
-    /// leaves and hardly the stem.
+    /// A grove of one kind of tree or branchy bush around this object, laid out by <see cref="FloraScatter"/>. The
+    /// trees are grown in code from <see cref="Shape"/>, a few variants so neighbours differ, built at three detail
+    /// levels and drawn on the GPU without a GameObject per tree: bark with one material, leaves with another. Furthest
+    /// away each tree is its far picture (<see cref="FloraImpostor"/>), baked from several sides when the grove is built
+    /// and lit by the scene's sun. They sway with the scene's <see cref="FloraWind"/> as <see cref="Motion"/> says: the
+    /// stem slowly and little, the limbs faster, the leaves tremble; pushes bend limbs and leaves and hardly the stem.
     /// </summary>
     [ExecuteAlways]
     public sealed class FloraTrees : MonoBehaviour
@@ -30,13 +30,13 @@ namespace Flora
         private const uint VariantSeedStep = 7919u;
         private const int DefaultImpostorFrames = 8;
         private const int DefaultImpostorResolution = 256;
-        private const string CullComputePath = "Packages/com.ilyaplot.flora/Runtime/Bushes/Shaders/BushCull.compute";
-        private const string ImpostorShaderName = "Flora/TreeImpostor";
+        private const string CullComputePath = "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraCull.compute";
+        private const string ImpostorShaderName = "Flora/Impostor";
+        // Empty space around a baked tree takes a dark leafy colour, so its far picture has no black or white rim.
+        private const float ImpostorBackgroundShare = 0.45f;
 
         private static readonly int TreeHeightId = Shader.PropertyToID("_TreeHeight");
-        private static readonly int ImpostorAlbedoId = Shader.PropertyToID("_ImpostorAlbedo");
-        private static readonly int ImpostorNormalId = Shader.PropertyToID("_ImpostorNormal");
-        private static readonly int ImpostorLayoutId = Shader.PropertyToID("_ImpostorLayout");
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         private static readonly TreeDetail[] Details =
         {
@@ -48,7 +48,7 @@ namespace Flora
         [SerializeField] private TreeShape shape = new TreeShape();
         [SerializeField] private TreeMotion motion = new TreeMotion();
         [Tooltip("How the trees stand: a grove is one group with wide spacing, a thicket several small groups.")]
-        [SerializeField] private BushScatterSettings scatter = new BushScatterSettings();
+        [SerializeField] private FloraScatterSettings scatter = new FloraScatterSettings();
         [Tooltip("Differently grown trees of this kind; each tree in the grove is one of them, turned and scaled.")]
         [SerializeField, Range(1, 8)] private int variants = DefaultVariants;
         [SerializeField] private uint seed = DefaultSeed;
@@ -77,28 +77,27 @@ namespace Flora
         [SerializeField, Range(0, DetailLevels)] private int shadowLevels = DefaultShadowLevels;
 
         [Header("Far Pictures")]
-        [Tooltip("Beyond the coarse distance each tree is a flat picture; empty finds Flora/TreeImpostor.")]
+        [Tooltip("Beyond the coarse distance each tree is a flat picture; empty finds Flora/Impostor.")]
         [SerializeField] private Shader impostorShader;
         [Tooltip("Sides each tree is baked from: more turns more smoothly as you walk round it.")]
         [SerializeField, Range(4, 16)] private int impostorFrames = DefaultImpostorFrames;
         [Tooltip("Size of one baked picture, pixels.")]
         [SerializeField, Range(64, 1024)] private int impostorResolution = DefaultImpostorResolution;
 
-        private readonly List<BushInstance> trees = new List<BushInstance>();
+        private readonly List<FloraInstance> trees = new List<FloraInstance>();
         private Mesh barkMesh;
         private Mesh leafMesh;
-        private BushGpuRenderer barkGpu;
-        private BushGpuRenderer leafGpu;
-        private BushGpuRenderer impostorGpu;
-        private TreeImpostor impostor;
+        private readonly List<Material> drawMaterials = new List<Material>();
+        private FloraGpuRenderer gpu;
+        private FloraImpostor impostor;
         private Material impostorMaterial;
         private Bounds drawBounds;
         private bool dirty = true;
 
         public TreeShape Shape => shape;
         public TreeMotion Motion => motion;
-        public BushScatterSettings Scatter => scatter;
-        public IReadOnlyList<BushInstance> Trees => trees;
+        public FloraScatterSettings Scatter => scatter;
+        public IReadOnlyList<FloraInstance> Trees => trees;
 
         public Material BarkMaterial
         {
@@ -150,23 +149,28 @@ namespace Flora
         {
             EnsureBuilt();
             var camera = viewer != null ? viewer : Camera.main;
-            if (barkGpu == null || camera == null || barkMaterial == null || leafMaterial == null) return;
+            if (gpu == null || camera == null || barkMaterial == null || leafMaterial == null) return;
+            PrepareMaterials();
+            var crownReach = Mathf.Max(shape.height * Half, shape.height * shape.crownWidth * Half) + shape.clusterRadius;
+            var settings = new FloraDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
+                shadowLevels, crownReach, shape.height * Half);
+            gpu.Draw(camera, settings, drawMaterials, drawBounds, gameObject.layer);
+        }
+
+        private void PrepareMaterials()
+        {
             barkMaterial.SetFloat(TreeHeightId, shape.height);
             leafMaterial.SetFloat(TreeHeightId, shape.height);
             motion.ApplyTo(barkMaterial);
             motion.ApplyTo(leafMaterial);
-            var crownReach = Mathf.Max(shape.height * Half, shape.height * shape.crownWidth * Half) + shape.clusterRadius;
-            var settings = new BushDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
-                shadowLevels, crownReach, shape.height * Half);
-            barkGpu.Draw(camera, settings, barkMaterial, drawBounds, gameObject.layer);
-            leafGpu.Draw(camera, settings, leafMaterial, drawBounds, gameObject.layer);
-            if (impostorGpu == null) return;
+            drawMaterials.Clear();
+            drawMaterials.Add(barkMaterial);
+            drawMaterials.Add(leafMaterial);
+            if (impostor == null) return;
             // The far picture lights like the leaves: it takes their light settings every frame, so sliders reach it.
             impostorMaterial.CopyPropertiesFromMaterial(leafMaterial);
-            impostorMaterial.SetTexture(ImpostorAlbedoId, impostor.Albedo);
-            impostorMaterial.SetTexture(ImpostorNormalId, impostor.Normal);
-            impostorMaterial.SetVector(ImpostorLayoutId, new Vector4(impostor.Frames, impostor.Rows, 0f, 0f));
-            impostorGpu.Draw(camera, settings, impostorMaterial, drawBounds, gameObject.layer);
+            impostor.ApplyTo(impostorMaterial);
+            drawMaterials.Add(impostorMaterial);
         }
 
         private void EnsureBuilt()
@@ -174,7 +178,7 @@ namespace Flora
             if (!dirty) return;
             dirty = false;
             shape.Validate();
-            var laidOut = BushScatter.Scatter(Area(), scatter, variants, seed, HeightAt, _ => 1f);
+            var laidOut = FloraScatter.Scatter(Area(), scatter, variants, seed, HeightAt, _ => 1f);
             laidOut.Sort((first, second) => first.Variant.CompareTo(second.Variant));
             Release();
             trees.Clear();
@@ -194,21 +198,23 @@ namespace Flora
             leafMesh = builder.BuildLeaves($"{name} leaves");
             barkMesh.hideFlags = HideFlags.HideAndDontSave;
             leafMesh.hideFlags = HideFlags.HideAndDontSave;
-            barkGpu = new BushGpuRenderer(barkMesh, cullCompute, trees, variants, DetailLevels);
-            leafGpu = new BushGpuRenderer(leafMesh, cullCompute, trees, variants, DetailLevels);
-            BuildImpostor();
+            var parts = new List<Mesh> { barkMesh, leafMesh };
+            BakeImpostor(parts);
+            if (impostor != null) parts.Add(impostor.Cards);
+            gpu = new FloraGpuRenderer(parts, cullCompute, trees, variants, DetailLevels);
         }
 
-        private void BuildImpostor()
+        // Beyond the coarse distance each tree is its far picture; without the shader or materials far trees are not drawn.
+        private void BakeImpostor(IReadOnlyList<Mesh> parts)
         {
             var shader = impostorShader != null ? impostorShader : Shader.Find(ImpostorShaderName);
             if (shader == null || barkMaterial == null || leafMaterial == null) return;
             barkMaterial.SetFloat(TreeHeightId, shape.height);
             leafMaterial.SetFloat(TreeHeightId, shape.height);
-            impostor = TreeImpostorBaker.Bake(barkMesh, leafMesh, variants, DetailLevels, barkMaterial, leafMaterial,
-                impostorFrames, impostorResolution);
+            var background = leafMaterial.HasProperty(BaseColorId) ? leafMaterial.GetColor(BaseColorId) * ImpostorBackgroundShare : Color.black;
+            impostor = FloraImpostorBaker.Bake(parts, new[] { barkMaterial, leafMaterial }, variants, DetailLevels, impostorFrames,
+                impostorResolution, background);
             impostorMaterial = new Material(shader) { enableInstancing = true, hideFlags = HideFlags.HideAndDontSave };
-            impostorGpu = new BushGpuRenderer(impostor.Cards, cullCompute, trees, variants, DetailLevels);
         }
 
         private Rect Area()
@@ -233,13 +239,9 @@ namespace Flora
 
         private void Release()
         {
-            barkGpu?.Dispose();
-            leafGpu?.Dispose();
-            impostorGpu?.Dispose();
+            gpu?.Dispose();
             impostor?.Dispose();
-            barkGpu = null;
-            leafGpu = null;
-            impostorGpu = null;
+            gpu = null;
             impostor = null;
             if (impostorMaterial != null) DestroyImmediate(impostorMaterial);
             impostorMaterial = null;

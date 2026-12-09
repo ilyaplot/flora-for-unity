@@ -19,7 +19,9 @@ by every plant type.
 | Detail fade | `Common/Shaders/FloraDetailFade.hlsl` | Far plants lose small detail so they do not flicker |
 | Shadow and depth | `Common/Shaders/FloraFoliageDepth.hlsl` | Shadow caster position, depth-normals |
 | Occlusion | `Culling/HiZGenerator.compute` | Depth pyramid for GPU occlusion culling |
-| Placement, GPU culling, levels of detail, far impostors | being moved out of `Bushes` into `Common` | One way to scatter plants on a terrain and draw only what the camera sees |
+| Placement | `Common/FloraScatter.cs`, `FloraInstance.cs`, `FloraGrid.cs` | Plants in groups on the ground (many small groups or one wide grove); each plant is a `FloraInstance`; `FloraGrid` finds the plants near a point |
+| GPU culling and levels of detail | `Common/FloraGpuRenderer.cs`, `Common/Shaders/FloraCull.compute`, `FloraInstancing.hlsl` | One compute pass picks the plants the camera sees and their detail level by distance; one indirect draw per variant and level, for every part of a plant (bark, leaves, far picture). Plant shaders place their mesh with `FloraPlaceInstance` and shrink far plants with `FloraShrunkScale` |
+| Far pictures | `Common/FloraImpostorBaker.cs`, `FloraImpostor.cs`, `Common/Shaders/FloraImpostor.shader`, `FloraImpostorBake.hlsl` | A plant baked from several sides at build time into colour and facing atlases, drawn as a card turned to the camera at the last detail level and lit by the scene's sun. A plant shader takes part by adding a `FloraImpostorBake` pass |
 
 **A plant type** (`Runtime/<Type>/`, e.g. `Bushes`) adds only what makes it that type:
 
@@ -27,7 +29,8 @@ by every plant type.
    code. New numbers get defaults that leave existing species unchanged.
 2. **Builder**: builds the mesh from the shape once, at build time (`BushMeshBuilder`, `BushLeafLayout`). Anything
    that can be worked out once — layout, separation, checks — is worked out here, not per frame.
-3. **Component**: places and draws the plants through the shared placement and culling (`FloraBushes`).
+3. **Component**: places and draws the plants through the shared placement and culling (`FloraBushes`,
+   `FloraTrees`), and far away through the shared far pictures if the type needs them (`FloraTrees`).
 4. **Shader** `Flora/<Type>`: the surface only — colour, normal, gloss, translucency — and the vertex motion from the
    shared wind and pushes. It lights the surface with `FloraLightFoliage`, fades detail with `FloraDetailFade` and
    casts shadows with `FloraFoliageDepth.hlsl`.

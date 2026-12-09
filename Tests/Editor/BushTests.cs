@@ -36,9 +36,9 @@ namespace Flora.Tests
         [Test]
         public void ScatterGivesTheSameTuftsForTheSameSeed()
         {
-            var settings = new BushScatterSettings();
-            var first = BushScatter.Scatter(Area, settings, 4, 11u, _ => 0f, _ => 1f);
-            var second = BushScatter.Scatter(Area, settings, 4, 11u, _ => 0f, _ => 1f);
+            var settings = new FloraScatterSettings();
+            var first = FloraScatter.Scatter(Area, settings, 4, 11u, _ => 0f, _ => 1f);
+            var second = FloraScatter.Scatter(Area, settings, 4, 11u, _ => 0f, _ => 1f);
             Assert.That(first.Count, Is.GreaterThan(0));
             Assert.That(second.Count, Is.EqualTo(first.Count));
             for (var index = 0; index < first.Count; index++) Assert.That(second[index].Position, Is.EqualTo(first[index].Position));
@@ -47,8 +47,8 @@ namespace Flora.Tests
         [Test]
         public void ScatterKeepsGroupsTogetherAndApart()
         {
-            var settings = new BushScatterSettings { groupCount = 1, minTufts = 6, maxTufts = 6, groupRadius = 1.5f, spacing = 0.4f };
-            var tufts = BushScatter.Scatter(Area, settings, 2, 3u, point => point.x * 0.1f, _ => 1f);
+            var settings = new FloraScatterSettings { groupCount = 1, minTufts = 6, maxTufts = 6, groupRadius = 1.5f, spacing = 0.4f };
+            var tufts = FloraScatter.Scatter(Area, settings, 2, 3u, point => point.x * 0.1f, _ => 1f);
             Assert.That(tufts.Count, Is.InRange(2, 6));
             foreach (var tuft in tufts)
             {
@@ -65,7 +65,7 @@ namespace Flora.Tests
         [Test]
         public void ScatterGrowsNothingWhereChanceIsZero()
         {
-            var tufts = BushScatter.Scatter(Area, new BushScatterSettings(), 1, 5u, _ => 0f, _ => 0f);
+            var tufts = FloraScatter.Scatter(Area, new FloraScatterSettings(), 1, 5u, _ => 0f, _ => 0f);
             Assert.That(tufts, Is.Empty);
         }
 
@@ -73,11 +73,11 @@ namespace Flora.Tests
         public void ScatterTakesRangesInEitherOrder()
         {
             // A "from" slider dragged past its "to" must not break the tufts: from 4 to 2 is the same as from 2 to 4.
-            var settings = new BushScatterSettings
+            var settings = new FloraScatterSettings
             {
                 groupCount = 1, minTufts = 4, maxTufts = 2, spacing = 0f, minScale = 1.2f, maxScale = 0.8f, rimShrink = 0f
             };
-            var tufts = BushScatter.Scatter(Area, settings, 1, 3u, _ => 0f, _ => 1f);
+            var tufts = FloraScatter.Scatter(Area, settings, 1, 3u, _ => 0f, _ => 1f);
 
             Assert.That(tufts.Count, Is.InRange(2, 4));
             foreach (var tuft in tufts) Assert.That(tuft.Scale, Is.InRange(0.8f, 1.2f));
@@ -87,7 +87,7 @@ namespace Flora.Tests
         [Test]
         public void ScatterNeedsATuftVariant()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => BushScatter.Scatter(Area, new BushScatterSettings(), 0, 1u, _ => 0f, _ => 1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FloraScatter.Scatter(Area, new FloraScatterSettings(), 0, 1u, _ => 0f, _ => 1f));
         }
 
         [Test]
@@ -124,13 +124,13 @@ namespace Flora.Tests
         [Test]
         public void GridFindsOnlyTuftsWithinReach()
         {
-            var tufts = new List<BushInstance>
+            var tufts = new List<FloraInstance>
             {
-                new BushInstance(new Vector3(0f, 0f, 0f), 0f, 1f, 1f, 0f, 0),
-                new BushInstance(new Vector3(1f, 0f, 0f), 0f, 1f, 1f, 0f, 0),
-                new BushInstance(new Vector3(10f, 0f, 10f), 0f, 2f, 1f, 0f, 0),
+                new FloraInstance(new Vector3(0f, 0f, 0f), 0f, 1f, 1f, 0f, 0),
+                new FloraInstance(new Vector3(1f, 0f, 0f), 0f, 1f, 1f, 0f, 0),
+                new FloraInstance(new Vector3(10f, 0f, 10f), 0f, 2f, 1f, 0f, 0),
             };
-            var grid = new BushGrid(tufts, 0.5f);
+            var grid = new FloraGrid(tufts, 0.5f);
             var found = new List<int>();
             Assert.That(grid.Overlap(new Vector3(0.2f, 5f, 0f), 0.1f, found), Is.EqualTo(1));
             Assert.That(found, Is.EquivalentTo(new[] { 0 }));

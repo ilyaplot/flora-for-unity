@@ -6,74 +6,45 @@ using UnityEngine.Rendering;
 namespace Flora
 {
     /// <summary>
-    /// The far pictures of a kind of tree: every variant baked from several sides into one atlas of colour and one of
-    /// facing, and a card per variant to show them on. Built once with the trees; owns its textures and mesh.
+    /// Bakes <see cref="FloraImpostor"/> pictures: the still plant at full detail, seen square-on from evenly spread
+    /// sides with an orthographic camera, through each part's own bake pass (LightMode "FloraImpostorBake", packed
+    /// with FloraImpostorBake.hlsl).
     /// </summary>
-    internal sealed class TreeImpostor : IDisposable
+    internal static class FloraImpostorBaker
     {
-        public TreeImpostor(RenderTexture albedo, RenderTexture normal, Mesh cards, int frames, int rows)
-        {
-            Albedo = albedo;
-            Normal = normal;
-            Cards = cards;
-            Frames = frames;
-            Rows = rows;
-        }
-
-        public RenderTexture Albedo { get; }
-        public RenderTexture Normal { get; }
-        /// <summary>Submesh <c>variant * levels + level</c>; only the last level of each variant has a card.</summary>
-        public Mesh Cards { get; }
-        public int Frames { get; }
-        public int Rows { get; }
-
-        public void Dispose()
-        {
-            Albedo.Release();
-            Normal.Release();
-            UnityEngine.Object.DestroyImmediate(Albedo);
-            UnityEngine.Object.DestroyImmediate(Normal);
-            UnityEngine.Object.DestroyImmediate(Cards);
-        }
-    }
-
-    /// <summary>
-    /// Bakes <see cref="TreeImpostor"/> pictures: the still tree at full detail, seen square-on from evenly spread
-    /// sides with an orthographic camera, through the bark and leaf materials' own bake pass.
-    /// </summary>
-    internal static class TreeImpostorBaker
-    {
-        private const string BakePassName = "FloraTreeBake";
+        private const string BakePassName = "FloraImpostorBake";
         private const int DepthBits = 24;
         private const float FullTurn = 360f;
         private const float CameraBackoff = 2f;
         private const float NearPlane = 0.01f;
         private const float Half = 0.5f;
-        // Empty space around the tree takes a dark leafy colour, so the card's cut-out edge has no black or white rim.
-        private const float ClearShare = 0.45f;
         private static readonly int[] CardTriangles = { 0, 2, 1, 0, 3, 2 };
         private static readonly Vector2[] CardCorners = { Vector2.zero, Vector2.right, Vector2.one, Vector2.up };
 
-        /// <param name="bark">Tree bark meshes; submesh <c>variant * levels</c> is the variant at full detail.</param>
-        public static TreeImpostor Bake(Mesh bark, Mesh leaves, int variants, int levels, Material barkMaterial,
-            Material leafMaterial, int frames, int resolution)
+        /// <param name="parts">The plant's meshes, such as bark and leaves; in each, submesh <c>variant * levels</c> is
+        /// the variant at full detail.</param>
+        /// <param name="materials">One for each part, with a bake pass.</param>
+        /// <param name="background">Colour of the empty space around the plant: close to the plant's own, so the
+        /// card's cut-out edge has no black or white rim.</param>
+        public static FloraImpostor Bake(IReadOnlyList<Mesh> parts, IReadOnlyList<Material> materials, int variants, int levels,
+            int frames, int resolution, Color background)
         {
-            if (bark == null) throw new ArgumentNullException(nameof(bark));
-            if (leaves == null) throw new ArgumentNullException(nameof(leaves));
-            var barkPass = PassOf(barkMaterial);
-            var leafPass = PassOf(leafMaterial);
+            if (parts == null || parts.Count == 0) throw new ArgumentException("Nothing to bake.", nameof(parts));
+            if (materials == null || materials.Count != parts.Count)
+                throw new ArgumentException("Every part needs its material.", nameof(materials));
+            var passes = new int[parts.Count];
+            for (var part = 0; part < parts.Count; part++) passes[part] = PassOf(materials[part]);
             var albedo = Target(frames * resolution, variants * resolution, RenderTextureReadWrite.sRGB);
             var normal = Target(frames * resolution, variants * resolution, RenderTextureReadWrite.Linear);
             var depth = new RenderTexture(frames * resolution, variants * resolution, DepthBits, RenderTextureFormat.Depth);
             depth.Create();
 
             var frameBoxes = new List<Rect>();
-            using (var commands = new CommandBuffer { name = "Flora tree far pictures" })
+            using (var commands = new CommandBuffer { name = "Flora far pictures" })
             {
                 commands.SetRenderTarget(new RenderTargetIdentifier[] { albedo, normal }, depth);
-                var clear = leafMaterial.HasProperty("_BaseColor") ? leafMaterial.GetColor("_BaseColor") * ClearShare : Color.black;
-                clear.a = 0f;
-                commands.ClearRenderTarget(true, false, clear);
+                background.a = 0f;
+                commands.ClearRenderTarget(true, false, background);
                 // The facing picture's empty space points up, so its rim lights like the crown's top, not black.
                 commands.SetRenderTarget(normal);
                 commands.ClearRenderTarget(false, true, new Color(Half, 1f, Half, 0f));
@@ -81,14 +52,14 @@ namespace Flora
                 for (var variant = 0; variant < variants; variant++)
                 {
                     var submesh = variant * levels;
-                    var box = FrameBox(bark.GetSubMesh(submesh).bounds, leaves.GetSubMesh(submesh).bounds);
+                    var box = FrameBox(BoundsOf(parts, submesh));
                     frameBoxes.Add(box);
                     for (var frame = 0; frame < frames; frame++)
                     {
                         commands.SetViewport(new Rect(frame * resolution, variant * resolution, resolution, resolution));
                         SetCamera(commands, box, FullTurn * frame / frames);
-                        commands.DrawMesh(bark, Matrix4x4.identity, barkMaterial, submesh, barkPass);
-                        commands.DrawMesh(leaves, Matrix4x4.identity, leafMaterial, submesh, leafPass);
+                        for (var part = 0; part < parts.Count; part++)
+                            commands.DrawMesh(parts[part], Matrix4x4.identity, materials[part], submesh, passes[part]);
                     }
                 }
 
@@ -99,20 +70,26 @@ namespace Flora
 
             depth.Release();
             UnityEngine.Object.DestroyImmediate(depth);
-            return new TreeImpostor(albedo, normal, Cards(frameBoxes, levels), frames, variants);
+            return new FloraImpostor(albedo, normal, Cards(frameBoxes, levels), frames, variants);
         }
 
-        /// <summary>The square a variant is baked in, across the tree (x, centred on the stem) and up (y), metres.</summary>
-        internal static Rect FrameBox(Bounds bark, Bounds leaves)
+        /// <summary>The square a variant is baked in, across the plant (x, centred on its base) and up (y), metres;
+        /// wide enough for the plant seen from any side.</summary>
+        internal static Rect FrameBox(Bounds bounds)
         {
-            var bounds = bark;
-            bounds.Encapsulate(leaves);
             var reachX = Mathf.Max(Mathf.Abs(bounds.min.x), Mathf.Abs(bounds.max.x));
             var reachZ = Mathf.Max(Mathf.Abs(bounds.min.z), Mathf.Abs(bounds.max.z));
             var reach = Mathf.Sqrt(reachX * reachX + reachZ * reachZ);
             var bottom = Mathf.Min(0f, bounds.min.y);
             var size = Mathf.Max(reach * 2f, bounds.max.y - bottom);
             return new Rect(-size * Half, bottom, size, size);
+        }
+
+        private static Bounds BoundsOf(IReadOnlyList<Mesh> parts, int submesh)
+        {
+            var bounds = parts[0].GetSubMesh(submesh).bounds;
+            for (var part = 1; part < parts.Count; part++) bounds.Encapsulate(parts[part].GetSubMesh(submesh).bounds);
+            return bounds;
         }
 
         private static void SetCamera(CommandBuffer commands, Rect box, float azimuth)
@@ -153,7 +130,7 @@ namespace Flora
                 submeshes.Add(new SubMeshDescriptor(start, indices.Count - start));
             }
 
-            var mesh = new Mesh { name = "Tree far pictures", hideFlags = HideFlags.HideAndDontSave };
+            var mesh = new Mesh { name = "Flora far pictures", hideFlags = HideFlags.HideAndDontSave };
             mesh.SetVertices(positions);
             mesh.SetUVs(0, uvs);
             mesh.SetUVs(1, rows);

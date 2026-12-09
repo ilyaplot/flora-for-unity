@@ -186,12 +186,13 @@ namespace Flora
             var origin = start - crownCentre;
             var scaledOrigin = new Vector3(origin.x / crownRadii.x, origin.y / crownRadii.y, origin.z / crownRadii.z);
             var scaledDirection = new Vector3(direction.x / crownRadii.x, direction.y / crownRadii.y, direction.z / crownRadii.z);
-            var a = Vector3.Dot(scaledDirection, scaledDirection);
-            var b = 2f * Vector3.Dot(scaledOrigin, scaledDirection);
-            var c = Vector3.Dot(scaledOrigin, scaledOrigin) - 1f;
-            var discriminant = b * b - 4f * a * c;
+            // Where the ray meets the unit sphere: squared * t^2 + 2 * linear * t + constant = 0.
+            var squared = Vector3.Dot(scaledDirection, scaledDirection);
+            var linear = Vector3.Dot(scaledOrigin, scaledDirection);
+            var constant = Vector3.Dot(scaledOrigin, scaledOrigin) - 1f;
+            var discriminant = linear * linear - squared * constant;
             if (discriminant <= 0f) return 0f;
-            return Mathf.Max(0f, (-b + Mathf.Sqrt(discriminant)) / (2f * a));
+            return Mathf.Max(0f, (-linear + Mathf.Sqrt(discriminant)) / squared);
         }
 
         private void AddClusters(TreeAxis axis, float length)

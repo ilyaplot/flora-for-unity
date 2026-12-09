@@ -4,9 +4,12 @@ using UnityEngine;
 
 namespace Flora
 {
-    /// <summary>How tufts gather on the ground: in groups, never alone, big ones in the middle of a group.</summary>
+    /// <summary>
+    /// How plants of one kind gather on the ground: in groups, big ones in the middle of a group. Low tufts stand in
+    /// many small groups; a grove is one wide group with wide spacing.
+    /// </summary>
     [Serializable]
-    public sealed class BushScatterSettings
+    public sealed class FloraScatterSettings
     {
         private const int DefaultGroupCount = 24;
         private const int DefaultMinTufts = 3;
@@ -50,10 +53,10 @@ namespace Flora
     }
 
     /// <summary>
-    /// Lays tufts out on the ground in groups. The same seed and the same ground give the same tufts every time.
+    /// Lays plants out on the ground in groups. The same seed and the same ground give the same tufts every time.
     /// Ground height and where tufts may grow come from outside, so the scatter does not care what the ground is.
     /// </summary>
-    public static class BushScatter
+    public static class FloraScatter
     {
         private const int AttemptsPerGroup = 8;
         private const int AttemptsPerTuft = 6;
@@ -64,7 +67,7 @@ namespace Flora
         /// <param name="area">Where groups may start, world X and Z.</param>
         /// <param name="heightAt">Ground height at a point.</param>
         /// <param name="chanceAt">0..1, how likely a group grows at a point: 0 never, 1 always.</param>
-        public static List<BushInstance> Scatter(Rect area, BushScatterSettings settings, int variantCount, uint seed,
+        public static List<FloraInstance> Scatter(Rect area, FloraScatterSettings settings, int variantCount, uint seed,
             Func<Vector2, float> heightAt, Func<Vector2, float> chanceAt)
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
@@ -73,7 +76,7 @@ namespace Flora
             if (variantCount <= 0) throw new ArgumentOutOfRangeException(nameof(variantCount), variantCount, "Need at least one tuft variant.");
 
             var random = new FloraRandom(seed);
-            var tufts = new List<BushInstance>();
+            var tufts = new List<FloraInstance>();
             var group = new List<Vector2>();
             for (var groupIndex = 0; groupIndex < settings.groupCount; groupIndex++)
             {
@@ -87,7 +90,7 @@ namespace Flora
                     var rim = settings.groupRadius > 0f ? Vector2.Distance(spot, centre) / settings.groupRadius : 0f;
                     var scale = random.Range(settings.minScale, settings.maxScale) * (1f - settings.rimShrink * rim);
                     var heightScale = 1f + random.Range(-settings.heightVariation, settings.heightVariation);
-                    tufts.Add(new BushInstance(
+                    tufts.Add(new FloraInstance(
                         new Vector3(spot.x, heightAt(spot), spot.y),
                         random.Range(0f, FullTurn),
                         scale,
@@ -112,7 +115,7 @@ namespace Flora
             return false;
         }
 
-        private static bool TryPlaceTuft(Vector2 centre, BushScatterSettings settings, List<Vector2> group,
+        private static bool TryPlaceTuft(Vector2 centre, FloraScatterSettings settings, List<Vector2> group,
             ref FloraRandom random, out Vector2 spot)
         {
             var spacingSquared = settings.spacing * settings.spacing;

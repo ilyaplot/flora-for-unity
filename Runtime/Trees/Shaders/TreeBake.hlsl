@@ -1,10 +1,11 @@
 #ifndef FLORA_TREE_BAKE_INCLUDED
 #define FLORA_TREE_BAKE_INCLUDED
 
-// Bake of the far picture: the still tree, no wind, drawn into two pictures at once - colour, and the way each point
-// faces in the tree's own space with how open it is to the sky. The far picture is lit later, under the scene's sun.
+// Bake of the far picture (Flora/Impostor): the still tree, no wind, at full detail, its colour and facing packed the
+// way every Flora far picture is. The far picture is lit later, under the scene's sun.
 
 #include "TreeSurface.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraImpostorBake.hlsl"
 
 #define TREE_BAKE_NEUTRAL_TINT 0.5
 
@@ -28,12 +29,6 @@ struct BakeVaryings
     half4 shade : TEXCOORD4;
 };
 
-struct BakeTargets
-{
-    half4 albedo : SV_Target0;
-    half4 normal : SV_Target1;
-};
-
 BakeVaryings BakeVertex(BakeAttributes input)
 {
     BakeVaryings output = (BakeVaryings)0;
@@ -47,7 +42,7 @@ BakeVaryings BakeVertex(BakeAttributes input)
     return output;
 }
 
-BakeTargets BakeFragment(BakeVaryings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC)
+FloraImpostorTexels BakeFragment(BakeVaryings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC)
 {
     TreeSurfaceInput surfaceInput;
     surfaceInput.uv = input.uv;
@@ -60,10 +55,7 @@ BakeTargets BakeFragment(BakeVaryings input, FRONT_FACE_TYPE face : FRONT_FACE_S
     surfaceInput.frontFace = IS_FRONT_VFACE(face, true, false);
     TreeSurface surface = TreeSurfaceOf(surfaceInput);
 
-    BakeTargets targets;
-    targets.albedo = half4(surface.albedo, 1);
-    targets.normal = half4(surface.normalWS * 0.5 + 0.5, surface.openness);
-    return targets;
+    return FloraImpostorTexelsOf(surface.albedo, surface.normalWS, surface.openness);
 }
 
 #endif
