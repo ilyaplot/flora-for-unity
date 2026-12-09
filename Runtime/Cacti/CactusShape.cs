@@ -38,6 +38,8 @@ namespace Flora
         [Header("Arms")]
         [Tooltip("Arms of a full-grown cactus at most.")]
         [Range(0, 8)] public int arms;
+        [Tooltip("Arms of a cactus that has just grown them; older ones have more, up to the most.")]
+        [Range(0, 8)] public int fewestArms;
         [Tooltip("A cactus lower than this, metres, has no arms yet.")]
         [Min(0f)] public float armsFromHeight = 3.5f;
         [Tooltip("Arms leave the column between these shares of the cactus height.")]
@@ -54,14 +56,31 @@ namespace Flora
         [Tooltip("Arm tops reach between these shares of the cactus height.")]
         [Range(0f, 1.2f)] public float armTopLowest = 0.55f;
         [Range(0f, 1.2f)] public float armTopHighest = 0.85f;
+        [Tooltip("Each arm's reach, bend, rise and thickness differ from the others' by up to this share.")]
+        [Range(0f, 0.8f)] public float armVariety;
+        [Tooltip("Chance an arm grows an arm of its own on a full-grown cactus.")]
+        [Range(0f, 1f)] public float armBranching;
+
+        [Header("Irregularity")]
+        [Tooltip("Each stem's axis wanders sideways by up to this share of its length.")]
+        [Range(0f, 0.15f)] public float crooked;
+        [Tooltip("A stem swells and narrows along its length by up to this share of its radius.")]
+        [Range(0f, 0.3f)] public float swell;
+        [Tooltip("Ribs turn round the stem by this many degrees per metre.")]
+        [Range(0f, 30f)] public float ribTwist;
+        [Tooltip("Grooves differ in depth by up to this share.")]
+        [Range(0f, 0.8f)] public float ribUneven;
+        [Tooltip("Stem tops differ in roundness by up to this share.")]
+        [Range(0f, 0.6f)] public float topVariation;
 
         [Header("Age")]
         [Tooltip("Old woody bark at the base of a full-grown cactus, share of its height; less on younger ones.")]
         [Range(0f, 0.5f)] public float bark = 0.08f;
 
         /// <summary>Farthest any part reaches from the cactus's foot sideways, metres, on a full-grown cactus.</summary>
-        public float BoundingRadius => Mathf.Max(columnSpread + height * Mathf.Sin(columnLean * Mathf.Deg2Rad), arms > 0 ? armReach : 0f)
-                                       + radius;
+        public float BoundingRadius => Mathf.Max(columnSpread + height * Mathf.Sin(columnLean * Mathf.Deg2Rad),
+                                           arms > 0 ? armReach * (1f + armVariety) * (armBranching > 0f ? 2f : 1f) : 0f)
+                                       + radius + height * crooked;
 
         public void Validate()
         {
@@ -71,6 +90,7 @@ namespace Flora
             if (columns < 1) throw new InvalidOperationException($"A cactus needs a column, not {columns}.");
             if (armLowest > armHighest) throw new InvalidOperationException("The lowest arm is set above the highest.");
             if (armTopLowest > armTopHighest) throw new InvalidOperationException("The lowest arm top is set above the highest.");
+            if (fewestArms > arms) throw new InvalidOperationException("The fewest arms are set above the most.");
             if (shortestColumn > 1f) throw new InvalidOperationException("The shortest column is set above the tallest.");
         }
     }

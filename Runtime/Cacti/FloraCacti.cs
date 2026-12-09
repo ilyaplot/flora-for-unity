@@ -16,8 +16,9 @@ namespace Flora
         private const uint DefaultSeed = 11u;
         private const float DefaultAreaSize = 140f;
         private const float DefaultFineDistance = 20f;
-        private const float DefaultMediumDistance = 60f;
-        private const float DefaultCoarseDistance = 150f;
+        // The shader fades the ribs out by 25 m, so ribbed geometry ends soon after.
+        private const float DefaultMediumDistance = 40f;
+        private const float DefaultCoarseDistance = 120f;
         private const float DefaultFieldOfView = 60f;
         private const float LevelFadeWidth = 0.1f;
         private const float Half = 0.5f;
@@ -27,8 +28,8 @@ namespace Flora
         // Ribs in the outline near; only the ridges, then a plain column, farther away.
         private static readonly CactusDetail[] Details =
         {
-            new CactusDetail(6, 0, 0.1f, 6f, 8),
-            new CactusDetail(3, 0, 0.25f, 12f, 4),
+            new CactusDetail(4, 0, 0.12f, 8f, 6),
+            new CactusDetail(2, 0, 0.3f, 15f, 3),
             new CactusDetail(0, 14, 0.6f, 20f, 2),
             new CactusDetail(0, 8, 1.4f, 35f, 1)
         };
@@ -122,7 +123,7 @@ namespace Flora
             for (var level = 0; level < Details.Length; level++)
             {
                 var builder = new CactusMeshBuilder();
-                foreach (var stem in stems) builder.AddStem(stem, shape.ribs, shape.ribDepth, Details[level]);
+                foreach (var stem in stems) builder.AddStem(stem, shape, Details[level]);
                 var mesh = builder.Build($"{name} cactus {index} detail {level}");
                 mesh.hideFlags = HideFlags.HideAndDontSave;
                 meshes.Add(mesh);

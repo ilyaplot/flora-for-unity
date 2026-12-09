@@ -16,6 +16,9 @@
 // Bark keeps this share of the spines: old bases lose most of theirs.
 #define CACTUS_BARK_SPINES 0.15
 #define CACTUS_GRAIN_MEAN 0.5
+// Mean groove of the rib profile: far away, where a rib is thinner than a pixel, the skin takes this even tone and
+// the plain tube's normal, so the ribs do not flicker into stripes.
+#define CACTUS_GROOVE_MEAN 0.55
 // Dust lies in ragged tongues up the grooves, not in a level band.
 #define CACTUS_DUST_RAGGED 0.6
 #define CACTUS_DUST_NOISE_PER_METER 2.0
@@ -35,6 +38,7 @@ struct Attributes
     float4 tangentOS : TANGENT;
     float2 uv : TEXCOORD0;
     half4 color : COLOR;
+    float3 tubeOS : TEXCOORD1;
 };
 
 struct Varyings
@@ -50,6 +54,7 @@ struct Varyings
     // x - this cactus's tint, y - detail fade, 0 near, 1 far, z - metres above the ground at the cactus's foot.
     half3 detail : TEXCOORD5;
     half fogFactor : TEXCOORD6;
+    float3 tubeWS : TEXCOORD7;
 };
 
 Varyings LitVertex(Attributes input)
@@ -60,6 +65,7 @@ Varyings LitVertex(Attributes input)
     output.positionCS = TransformWorldToHClip(positionWS);
     output.positionWS = positionWS;
     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+    output.tubeWS = TransformObjectToWorldNormal(input.tubeOS);
     output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w * GetOddNegativeScale());
     output.skinUv = float2(input.uv.x, input.uv.y / (_AreoleSpacing * _AreolesPerTile));
     output.stem = input.color;
@@ -68,9 +74,15 @@ Varyings LitVertex(Attributes input)
     return output;
 }
 
+// Groove depth as the skin shows it: the real one near, the mean one far away.
+half SeenGroove(Varyings input)
+{
+    return lerp(input.stem.x, CACTUS_GROOVE_MEAN, input.detail.y);
+}
+
 half3 SkinAlbedo(Varyings input, half4 skin, out half spines)
 {
-    half groove = input.stem.x;
+    half groove = SeenGroove(input);
     half bark = input.stem.y;
     half3 albedo = lerp(_BaseColor.rgb, _TopColor.rgb, smoothstep(1.0 - _TopShare, 1.0, input.stem.w));
     albedo *= 1.0 + (input.detail.x * 2.0 - 1.0) * _TintVariation;
@@ -109,7 +121,7 @@ half ContactShade(Varyings input)
 
 float3 SkinNormal(Varyings input)
 {
-    float3 surface = normalize(input.normalWS);
+    float3 surface = normalize(lerp(input.normalWS, input.tubeWS, input.detail.y));
     float3 bitangent = input.tangentWS.w * cross(surface, input.tangentWS.xyz);
     half2 packed = SAMPLE_TEXTURE2D(_SkinNormal, sampler_SkinNormal, input.skinUv).rg * 2.0 - 1.0;
     half relief = _ReliefStrength * (1.0 - input.detail.y) * (1.0 - input.stem.y);
@@ -129,7 +141,7 @@ half4 LitFragment(Varyings input) : SV_Target
     surface.positionWS = input.positionWS;
     surface.positionCS = input.positionCS;
     // Deep grooves see less of the sky.
-    surface.skyOpen = lerp(1.0, _GrooveShade, input.stem.x) * ContactShade(input);
+    surface.skyOpen = lerp(1.0, _GrooveShade, SeenGroove(input)) * ContactShade(input);
     surface.fade = input.detail.y;
     // A waxy skin shines a little; bark and spines do not.
     surface.gloss = (1.0 - input.stem.y) * (1.0 - spines);

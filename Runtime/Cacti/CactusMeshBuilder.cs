@@ -31,7 +31,7 @@ namespace Flora
     /// <summary>
     /// Builds cactus meshes from their stems, one part per variant and detail level: each stem a tube along its axis, its cross-section pleated into round
     /// ridges and grooves, its top a low dome. UV: x counts ribs around (the ridge at 0.5), y is metres along
-    /// the stem. Colour: r - 1 deep in a groove, g - old bark, b - the stem's random, a - 0 at the base, 1 at the top.
+    /// the stem; UV1 holds the plain tube's normal. Colour: r - 1 deep in a groove, g - old bark, b - the stem's random, a - 0 at the base, 1 at the top.
     /// </summary>
     public sealed class CactusMeshBuilder
     {
@@ -52,15 +52,30 @@ namespace Flora
         private const float SlopeStep = 0.01f;
         private const float FullTurn = 2f * Mathf.PI;
         private const float Half = 0.5f;
+        private const float BothSides = 2f;
+        // Salts and a scale that turn a stem's random and a groove's number into unrelated values.
+        private const float TopSalt = 7.31f;
+        private const float GrooveSalt = 12.9898f;
+        private const float HashScale = 43758.55f;
+        // Swelling: a slow wave of about 3 m and a quicker one of about 1 m, the slow one carrying most of it.
+        private const float SwellMain = 0.7f;
+        private const float SwellWave = 2.1f;
+        private const float SwellRipple = 6.3f;
 
         private readonly List<Vector3> positions = new List<Vector3>();
         private readonly List<Vector3> normals = new List<Vector3>();
+        // The normal of a plain round tube along the same axis: far away the ribs give way to it.
+        private readonly List<Vector3> tubeNormals = new List<Vector3>();
         private readonly List<Vector4> tangents = new List<Vector4>();
         private readonly List<Vector2> uvs = new List<Vector2>();
         private readonly List<Color> colors = new List<Color>();
         // One part (submesh) per cactus variant and detail level, as Flora's GPU renderer draws them.
         private readonly List<List<int>> parts = new List<List<int>>();
         private int ringsInStem;
+        private float swell;
+        private float ribTwist;
+        private float ribUneven;
+        private float domeLength = DomeLength;
 
         /// <summary>Average groove depth over a rib, 0..1: plain far columns are this much thinner and darker.</summary>
         public static float MeanGroove
@@ -77,9 +92,15 @@ namespace Flora
         /// <summary>Starts the next part: the stems added after this go into it.</summary>
         public void NextPart() => parts.Add(new List<int>());
 
-        public void AddStem(CactusStem stem, int ribs, float ribDepth, CactusDetail detail)
+        public void AddStem(CactusStem stem, CactusShape shape, CactusDetail detail)
         {
             if (parts.Count == 0) NextPart();
+            var ribs = shape.ribs;
+            var ribDepth = shape.ribDepth;
+            swell = shape.swell;
+            ribTwist = shape.ribTwist * Mathf.Deg2Rad;
+            ribUneven = shape.ribUneven;
+            domeLength = DomeLength * (1f + shape.topVariation * (Fraction(stem.Random * TopSalt) * BothSides - 1f));
             var around = detail.Ribbed ? ribs * detail.SidesPerRib : detail.PlainSides;
             ringsInStem = 0;
             var meanGroove = MeanGroove;
@@ -89,7 +110,7 @@ namespace Flora
             var previousTangent = stem.TangentAt(0);
             var sinceRing = 0f;
             var turned = 0f;
-            var domeStart = stem.Length - stem.Radius * DomeLength;
+            var domeStart = stem.Length - stem.Radius * domeLength;
             var last = stem.Axis.Count - 1;
             for (var point = 0; point < last; point++)
             {
@@ -120,7 +141,7 @@ namespace Flora
             for (var ring = 0; ring <= detail.DomeRings; ring++)
             {
                 var angle = (float)ring / (detail.DomeRings + 1) * Mathf.PI * Half;
-                var along = domeStart + Mathf.Sin(angle) * stem.Radius * DomeLength;
+                var along = domeStart + Mathf.Sin(angle) * stem.Radius * domeLength;
                 AddRing(stem, centre + tangent * (along - domeStart), tangent, normal, along, ribs, ribDepth, around,
                     detail.Ribbed, meanGroove);
             }
@@ -132,6 +153,7 @@ namespace Flora
             {
                 positions.Add(centre + tangent * (topAlong - domeStart));
                 normals.Add(tangent);
+                tubeNormals.Add(tangent);
                 tangents.Add(new Vector4(normal.x, normal.y, normal.z, 1f));
                 uvs.Add(new Vector2((float)side / around * ribs + Half, topAlong));
                 colors.Add(new Color(0f, 0f, stem.Random, 1f));
@@ -151,10 +173,12 @@ namespace Flora
             for (var side = 0; side <= around; side++)
             {
                 var angle = (float)side / around * FullTurn;
+                // The ribs turn slowly round the stem as it rises, and each groove has its own depth.
+                var ribAngle = angle + ribTwist * along;
                 var bark = BarkAt(stem, height, angle);
-                var depth = ribDepth * Mathf.Lerp(1f, BarkGroove, bark);
+                var depth = ribDepth * Mathf.Lerp(1f, BarkGroove, bark) * GrooveDepthShare(ribAngle, ribs, stem.Random);
                 float groove, grooveSlope;
-                if (ribbed) Groove(angle, ribs, out groove, out grooveSlope);
+                if (ribbed) Groove(ribAngle, ribs, out groove, out grooveSlope);
                 else
                 {
                     groove = meanGroove;
@@ -172,8 +196,9 @@ namespace Flora
                 var handedness = Vector3.Dot(Vector3.Cross(surfaceNormal, aroundDirection), tangent) >= 0f ? 1f : -1f;
                 positions.Add(centre + outward * profile);
                 normals.Add(surfaceNormal);
+                tubeNormals.Add((outward - tangent * slope).normalized);
                 tangents.Add(new Vector4(aroundDirection.x, aroundDirection.y, aroundDirection.z, handedness));
-                uvs.Add(new Vector2((float)side / around * ribs + Half, along));
+                uvs.Add(new Vector2(ribAngle / FullTurn * ribs + Half, along));
                 colors.Add(new Color(groove, bark, stem.Random, along / stem.Length));
             }
 
@@ -206,12 +231,24 @@ namespace Flora
             slope = RibSharpness * Mathf.Pow(size, RibSharpness - 1f) * Mathf.Cos(phase) * Mathf.Sign(sine) * ribs * Half;
         }
 
-        private static float RadiusAt(CactusStem stem, float along)
+        /// <summary>Share of the set rib depth for the groove at this angle: each groove keeps its own all along.</summary>
+        private float GrooveDepthShare(float ribAngle, int ribs, float random)
         {
-            var radius = stem.Radius;
+            if (ribUneven <= 0f) return 1f;
+            var groove = Mathf.Floor(ribAngle / FullTurn * ribs);
+            return 1f + ribUneven * (Fraction(Mathf.Sin(groove * GrooveSalt + random * TopSalt) * HashScale) * BothSides - 1f);
+        }
+
+        private static float Fraction(float value) => value - Mathf.Floor(value);
+
+        private float RadiusAt(CactusStem stem, float along)
+        {
+            // The stem swells and narrows slowly along its length, by two waves of its own.
+            var radius = stem.Radius * (1f + swell * (SwellMain * Mathf.Sin(along * SwellWave + stem.Random * TopSalt)
+                                                      + (1f - SwellMain) * Mathf.Sin(along * SwellRipple + stem.Random * GrooveSalt)));
             if (stem.NeckAt > 0f) radius *= Mathf.Lerp(NeckShare, 1f, Mathf.SmoothStep(0f, 1f, (along - stem.NeckAt) / NeckLength));
-            var domeLength = stem.Radius * DomeLength;
-            var intoDome = (along - (stem.Length - domeLength)) / domeLength;
+            var domeSpan = stem.Radius * domeLength;
+            var intoDome = (along - (stem.Length - domeSpan)) / domeSpan;
             if (intoDome > 0f) radius *= Mathf.Sqrt(Mathf.Max(0f, 1f - intoDome * intoDome));
             return radius;
         }
@@ -243,6 +280,7 @@ namespace Flora
             mesh.SetNormals(normals);
             mesh.SetTangents(tangents);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, tubeNormals);
             mesh.SetColors(colors);
             mesh.subMeshCount = parts.Count;
             for (var part = 0; part < parts.Count; part++) mesh.SetTriangles(parts[part], part, false);

@@ -44,8 +44,8 @@ Shader "Flora/Cactus"
         _FarSelfShadow ("Far Self Shadow", Range(0, 1)) = 0.85
         _SpecularStrength ("Highlight", Range(0, 1)) = 0.08
         _SpecularPower ("Highlight Sharpness", Range(4, 256)) = 24
-        _DetailFadeStart ("Detail Fade Start (m)", Float) = 15
-        _DetailFadeEnd ("Detail Fade End (m)", Float) = 45
+        _DetailFadeStart ("Detail Fade Start (m)", Float) = 8
+        _DetailFadeEnd ("Detail Fade End (m)", Float) = 25
     }
 
     SubShader
