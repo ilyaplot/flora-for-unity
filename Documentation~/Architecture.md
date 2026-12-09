@@ -19,7 +19,8 @@ by every plant type.
 | Detail fade | `Common/Shaders/FloraDetailFade.hlsl` | Far plants lose small detail so they do not flicker |
 | Shadow and depth | `Common/Shaders/FloraFoliageDepth.hlsl` | Shadow caster position, depth-normals |
 | Occlusion | `Culling/HiZGenerator.compute` | Depth pyramid for GPU occlusion culling |
-| Placement, GPU culling, levels of detail, far impostors | being moved out of `Bushes` into `Common` | One way to scatter plants on a terrain and draw only what the camera sees |
+| Levels of detail | `Common/Shaders/FloraLod.hlsl` | Far away a plant draws fewer of its parts but never disappears; every plant type simplifies through it |
+| Placement, GPU culling, far impostors | being moved out of `Bushes` into `Common` | One way to scatter plants on a terrain and draw only what the camera sees |
 
 **A plant type** (`Runtime/<Type>/`, e.g. `Bushes`) adds only what makes it that type:
 
