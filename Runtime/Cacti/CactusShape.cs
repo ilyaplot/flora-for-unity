@@ -5,8 +5,8 @@ namespace Flora
 {
     /// <summary>
     /// How one kind of columnar cactus is built: ribbed columns rising from the ground and arms that leave a column
-    /// sideways and turn up. A saguaro is one column with arms; an organ pipe is a cluster of columns from the ground
-    /// without arms. Lengths are metres on a full-grown cactus; each cactus on the ground is its own height.
+    /// sideways and turn up: one tall column with arms, or a cluster of columns from the ground without arms, or
+    /// anything between. Lengths are metres on a full-grown cactus; each cactus on the ground is its own height.
     /// </summary>
     [Serializable]
     public sealed class CactusShape

@@ -34,6 +34,9 @@ namespace Flora
 
         [Tooltip("Tufts of one group stand at least this far apart, metres.")]
         [Min(0f)] public float spacing = DefaultSpacing;
+        [Tooltip("Middles of two groups stand at least this far apart, metres; 0 lets groups meet. Lone plants far apart " +
+                 "are groups of one with this spacing.")]
+        [Min(0f)] public float groupSpacing;
 
         [Min(0.01f)] public float minScale = DefaultMinScale;
         [Min(0.01f)] public float maxScale = DefaultMaxScale;
@@ -57,6 +60,7 @@ namespace Flora
     {
         private const int AttemptsPerGroup = 8;
         private const int AttemptsPerTuft = 6;
+        private const int AttemptsPerSpacedGroup = 5;
         // Tufts gather towards the middle of a group: radius = random ^ this.
         private const float CentreBias = 0.75f;
         private const float FullTurn = 2f * Mathf.PI;
@@ -75,9 +79,12 @@ namespace Flora
             var random = new FloraRandom(seed);
             var tufts = new List<BushInstance>();
             var group = new List<Vector2>();
+            var centres = new List<Vector2>();
+            var groupSpacingSquared = settings.groupSpacing * settings.groupSpacing;
             for (var groupIndex = 0; groupIndex < settings.groupCount; groupIndex++)
             {
-                if (!TryPickGroupCentre(area, chanceAt, ref random, out var centre)) continue;
+                if (!TryPickGroupCentre(area, chanceAt, centres, groupSpacingSquared, ref random, out var centre)) continue;
+                centres.Add(centre);
                 group.Clear();
                 var tuftCount = settings.FewestTufts + random.Index(settings.MostTufts - settings.FewestTufts + 1);
                 for (var tuftIndex = 0; tuftIndex < tuftCount; tuftIndex++)
@@ -100,12 +107,15 @@ namespace Flora
             return tufts;
         }
 
-        private static bool TryPickGroupCentre(Rect area, Func<Vector2, float> chanceAt, ref FloraRandom random, out Vector2 centre)
+        private static bool TryPickGroupCentre(Rect area, Func<Vector2, float> chanceAt, List<Vector2> centres,
+            float spacingSquared, ref FloraRandom random, out Vector2 centre)
         {
-            for (var attempt = 0; attempt < AttemptsPerGroup; attempt++)
+            // Far-apart groups need more tries to find a free spot; with no group spacing the draws stay as before.
+            var attempts = spacingSquared > 0f ? AttemptsPerGroup * AttemptsPerSpacedGroup : AttemptsPerGroup;
+            for (var attempt = 0; attempt < attempts; attempt++)
             {
                 centre = new Vector2(random.Range(area.xMin, area.xMax), random.Range(area.yMin, area.yMax));
-                if (random.Value() < chanceAt(centre)) return true;
+                if (random.Value() < chanceAt(centre) && IsClear(centre, centres, spacingSquared)) return true;
             }
 
             centre = default;

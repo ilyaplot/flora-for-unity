@@ -29,7 +29,7 @@ namespace Flora
     }
 
     /// <summary>
-    /// Builds a cactus mesh from its stems: each stem a tube along its axis, its cross-section pleated into sharp
+    /// Builds cactus meshes from their stems, one part per variant and detail level: each stem a tube along its axis, its cross-section pleated into sharp
     /// ridges and round grooves, its top a low dome. UV: x counts ribs around (the ridge at 0.5), y is metres along
     /// the stem. Colour: r - 1 deep in a groove, g - old bark, b - the stem's random, a - 0 at the base, 1 at the top.
     /// </summary>
@@ -58,7 +58,8 @@ namespace Flora
         private readonly List<Vector4> tangents = new List<Vector4>();
         private readonly List<Vector2> uvs = new List<Vector2>();
         private readonly List<Color> colors = new List<Color>();
-        private readonly List<int> triangles = new List<int>();
+        // One part (submesh) per cactus variant and detail level, as Flora's GPU renderer draws them.
+        private readonly List<List<int>> parts = new List<List<int>>();
         private int ringsInStem;
 
         /// <summary>Average groove depth over a rib, 0..1: plain far columns are this much thinner and darker.</summary>
@@ -73,8 +74,12 @@ namespace Flora
             }
         }
 
+        /// <summary>Starts the next part: the stems added after this go into it.</summary>
+        public void NextPart() => parts.Add(new List<int>());
+
         public void AddStem(CactusStem stem, int ribs, float ribDepth, CactusDetail detail)
         {
+            if (parts.Count == 0) NextPart();
             var around = detail.Ribbed ? ribs * detail.SidesPerRib : detail.PlainSides;
             ringsInStem = 0;
             var meanGroove = MeanGroove;
@@ -179,6 +184,7 @@ namespace Flora
 
         private void Connect(int lower, int upper, int around)
         {
+            var triangles = parts[parts.Count - 1];
             for (var side = 0; side < around; side++)
             {
                 var corner = lower + side;
@@ -238,7 +244,8 @@ namespace Flora
             mesh.SetTangents(tangents);
             mesh.SetUVs(0, uvs);
             mesh.SetColors(colors);
-            mesh.SetTriangles(triangles, 0);
+            mesh.subMeshCount = parts.Count;
+            for (var part = 0; part < parts.Count; part++) mesh.SetTriangles(parts[part], part, false);
             mesh.RecalculateBounds();
             return mesh;
         }

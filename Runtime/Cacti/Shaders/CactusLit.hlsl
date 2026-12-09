@@ -1,12 +1,11 @@
 #ifndef FLORA_CACTUS_LIT_INCLUDED
 #define FLORA_CACTUS_LIT_INCLUDED
 
-// Lit the way Flora grass is lit, so cacti sit in the same scene: soft wrapped sun, soft shadows, sky light and a
-// small dull highlight of a waxy skin; no sky reflection. Against the sun the spines light up into a pale halo.
+// The cactus skin: colour, grooves, bark, felt and spines from the skin texture, its relief. Light comes from
+// Flora's shared foliage light; the cactus adds only its spines glowing against the sun.
 
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraFoliageLighting.hlsl"
 
-#define CACTUS_TINT_SALT 0.37
 #define CACTUS_GLOW_POWER 4.0
 #define CACTUS_RIM_POWER 2.0
 #define CACTUS_RIM_BASE 0.35
@@ -37,25 +36,23 @@ struct Varyings
     float2 skinUv : TEXCOORD3;
     // x - groove, y - bark, z - stem random, w - 0 at the stem's base, 1 at its top.
     half4 stem : TEXCOORD4;
-    // x - this cactus's tint, y - detail fade, 0 near, 1 far; zw - bark place, metres around and up.
-    half4 detail : TEXCOORD5;
+    // x - this cactus's tint, y - detail fade, 0 near, 1 far.
+    half2 detail : TEXCOORD5;
     half fogFactor : TEXCOORD6;
 };
 
 Varyings LitVertex(Attributes input)
 {
     Varyings output = (Varyings)0;
-    float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
     float3 foot = CactusFoot();
+    float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
     output.positionCS = TransformWorldToHClip(positionWS);
     output.positionWS = positionWS;
     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
     output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w * GetOddNegativeScale());
     output.skinUv = float2(input.uv.x, input.uv.y / (_AreoleSpacing * _AreolesPerTile));
     output.stem = input.color;
-    float distance = length(GetCameraPositionWS() - positionWS);
-    output.detail = half4(FloraHash21(foot.xz + CACTUS_TINT_SALT), smoothstep(_DetailFadeStart, _DetailFadeEnd, distance),
-                          0, 0);
+    output.detail = half2(FloraHash21(foot.xz), FloraDetailFade(foot, _DetailFadeStart, _DetailFadeEnd));
     output.fogFactor = ComputeFogFactor(output.positionCS.z);
     return output;
 }
@@ -72,16 +69,14 @@ half3 SkinAlbedo(Varyings input, half4 skin, out half spines)
     // Old bark: grey-brown, cracked in up-and-down strips.
     float2 barkPlace = float2(input.skinUv.x, input.positionWS.y * CACTUS_CRACK_STRETCH * _BarkCracksPerMeter);
     half crack = smoothstep(CACTUS_CRACK_LOW, CACTUS_CRACK_HIGH, FloraSmoothNoise(barkPlace + input.stem.z * _BarkCracksPerMeter));
-    half3 barkColour = lerp(_BarkColor.rgb, _BarkCrackColor.rgb, crack);
-    albedo = lerp(albedo, barkColour, bark);
+    albedo = lerp(albedo, lerp(_BarkColor.rgb, _BarkCrackColor.rgb, crack), bark);
 
     spines = skin.r * _Spines * lerp(1.0, CACTUS_BARK_SPINES, bark);
     albedo = lerp(albedo, _FeltColor.rgb, skin.g * _Spines * (1.0 - bark));
-    albedo = lerp(albedo, _SpineColor.rgb, spines);
-    return albedo;
+    return lerp(albedo, _SpineColor.rgb, spines);
 }
 
-half3 SkinNormal(Varyings input)
+float3 SkinNormal(Varyings input)
 {
     float3 surface = normalize(input.normalWS);
     float3 bitangent = input.tangentWS.w * cross(surface, input.tangentWS.xyz);
@@ -93,41 +88,37 @@ half3 SkinNormal(Varyings input)
 
 half4 LitFragment(Varyings input) : SV_Target
 {
+    CactusCrossFade(input.positionCS);
     half4 skin = SAMPLE_TEXTURE2D(_SkinMap, sampler_SkinMap, input.skinUv);
     half spines;
-    half3 albedo = SkinAlbedo(input, skin, spines);
-    half3 normalWS = SkinNormal(input);
-    half3 viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
 
-    half directOcclusion = 1.0;
-    half indirectOcclusion = 1.0;
-    #if defined(_SCREEN_SPACE_OCCLUSION)
-        AmbientOcclusionFactor screenOcclusion = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(input.positionCS));
-        directOcclusion = screenOcclusion.directAmbientOcclusion;
-        indirectOcclusion = screenOcclusion.indirectAmbientOcclusion;
-    #endif
+    FloraFoliageSurface surface;
+    surface.albedo = SkinAlbedo(input, skin, spines);
+    surface.normalWS = SkinNormal(input);
+    surface.positionWS = input.positionWS;
+    surface.positionCS = input.positionCS;
     // Deep grooves see less of the sky.
-    indirectOcclusion *= lerp(1.0, _GrooveShade, input.stem.x);
+    surface.skyOpen = lerp(1.0, _GrooveShade, input.stem.x);
+    surface.fade = input.detail.y;
+    // A waxy skin shines a little; bark and spines do not.
+    surface.gloss = (1.0 - input.stem.y) * (1.0 - spines);
+    surface.translucency = 0;
 
-    Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
-    half shadow = lerp(sun.shadowAttenuation, 1.0, _ShadowSoftness);
-    half wrapped = saturate((dot(normalWS, sun.direction) + _Wrap) / (1.0 + _Wrap));
-    half3 direct = albedo * sun.color * (wrapped * shadow * directOcclusion);
-
-    half3 halfDirection = normalize(sun.direction + viewDirectionWS);
-    half dull = (1.0 - input.stem.y) * (1.0 - spines);
-    half highlight = pow(saturate(dot(normalWS, halfDirection)), _SpecularPower) * _SpecularStrength * dull;
-    half3 specular = sun.color * (highlight * sun.shadowAttenuation);
+    FloraFoliageSettings settings;
+    settings.wrap = _Wrap;
+    settings.shadowSoftness = _ShadowSoftness;
+    settings.farSelfShadow = _FarSelfShadow;
+    settings.specularPower = _SpecularPower;
+    settings.specularStrength = _SpecularStrength;
+    FloraFoliageLight light = FloraLightFoliage(surface, settings);
 
     // Spines along the outline catch the sun from behind and glow.
-    half against = pow(saturate(dot(viewDirectionWS, -sun.direction)), CACTUS_GLOW_POWER);
+    half3 viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+    half against = pow(saturate(dot(viewDirectionWS, -GetMainLight().direction)), CACTUS_GLOW_POWER);
     half rim = CACTUS_RIM_BASE + pow(1.0 - saturate(dot(normalize(input.normalWS), viewDirectionWS)), CACTUS_RIM_POWER);
-    half3 glow = _SpineColor.rgb * sun.color * (spines * against * rim * _SpineGlow * sun.shadowAttenuation);
+    half3 glow = _SpineColor.rgb * light.sunColor * (spines * against * rim * _SpineGlow * light.sunShadow);
 
-    half3 ambient = SampleSH(normalWS) * albedo * indirectOcclusion;
-    half3 color = direct + specular + glow + ambient;
-    color = MixFog(color, input.fogFactor);
-    return half4(color, 1);
+    return half4(MixFog(light.color + glow, input.fogFactor), 1);
 }
 
 #endif

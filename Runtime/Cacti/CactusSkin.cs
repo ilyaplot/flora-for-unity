@@ -3,16 +3,15 @@ using UnityEngine;
 namespace Flora
 {
     /// <summary>
-    /// The skin along one rib, drawn in code: felt areoles down the ridge, each with a star of short radial spines and
+    /// A skin texture for <c>Flora/Cactus</c>, one rib across, drawn in code: felt areoles down the ridge, each with a star of short radial spines and
     /// a few long central ones pointing down. Mask: r - spine, g - felt, b - skin grain. The textures have mip maps, so
-    /// far away the spines blend into a pale haze over the ridges instead of flickering.
+    /// far away the spines blend into a pale haze over the ridges instead of flickering. Put the textures on the
+    /// material's skin slots, or save the pixels as texture files of your own (mask and relief are linear, not sRGB).
     /// </summary>
     public static class CactusSkin
     {
         // One tile is one rib across and this many areoles along it; sizes are centimetres on a rib this wide.
         public const int AreolesPerTile = 4;
-        private const int Width = 128;
-        private const int Height = 256;
         private const float RibWidthCm = 9f;
         private const float TileLengthCm = 10f;
         private const float FeltRadiusCm = 0.45f;
@@ -35,7 +34,17 @@ namespace Flora
         private const float Half = 0.5f;
         private const float FullTurn = 2f * Mathf.PI;
 
+        public const int Width = 128;
+        public const int Height = 256;
+
         public static (Texture2D mask, Texture2D normal) Bake(uint seed)
+        {
+            var (mask, normal) = Draw(seed);
+            return (Finish(mask, "Cactus skin"), Finish(normal, "Cactus skin relief"));
+        }
+
+        /// <summary>Pixels of the mask and the relief, <see cref="Width"/> by <see cref="Height"/>, rows from the bottom.</summary>
+        public static (Color32[] mask, Color32[] normal) Draw(uint seed)
         {
             var random = new FloraRandom(seed);
             var spine = new float[Width * Height];
@@ -63,7 +72,7 @@ namespace Flora
                 Draw(spine, felt, centre, spines, pixelCm);
             }
 
-            return (MaskTexture(spine, felt, ref random), NormalTexture(spine, felt));
+            return (MaskPixels(spine, felt, ref random), NormalPixels(spine, felt));
         }
 
         private static void Draw(float[] spine, float[] felt, Vector2 centre, (Vector2 tip, float width)[] spines, float pixelCm)
@@ -90,7 +99,7 @@ namespace Flora
             }
         }
 
-        private static Texture2D MaskTexture(float[] spine, float[] felt, ref FloraRandom random)
+        private static Color32[] MaskPixels(float[] spine, float[] felt, ref FloraRandom random)
         {
             var pixels = new Color32[Width * Height];
             var grainPhase = random.Value() * FullTurn;
@@ -103,10 +112,10 @@ namespace Flora
                 pixels[index] = new Color(spine[index], felt[index], grain, 1f);
             }
 
-            return Finish(pixels, "Cactus skin");
+            return pixels;
         }
 
-        private static Texture2D NormalTexture(float[] spine, float[] felt)
+        private static Color32[] NormalPixels(float[] spine, float[] felt)
         {
             var heights = new float[Width * Height];
             for (var index = 0; index < heights.Length; index++)
@@ -123,7 +132,7 @@ namespace Flora
                 pixels[row * Width + column] = new Color(normal.x * Half + Half, normal.y * Half + Half, normal.z * Half + Half, 1f);
             }
 
-            return Finish(pixels, "Cactus skin relief");
+            return pixels;
         }
 
         private static Texture2D Finish(Color32[] pixels, string name)

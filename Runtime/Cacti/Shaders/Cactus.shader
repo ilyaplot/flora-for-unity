@@ -1,6 +1,6 @@
-// Columnar cacti drawn by FloraCacti: waxy dark skin lit the way Flora grass is lit, grooves between the ribs in
-// shade, felt areoles and spines down the ridges from a mip-mapped skin texture, spines glowing against the sun, old
-// woody bark at the base. Cacti do not move, so nothing here bends.
+// Columnar cacti drawn by FloraCacti, one LOD group per cactus, dissolving between detail levels: a waxy skin lit by Flora's shared foliage light, grooves between the ribs in
+// shade, felt areoles and spines down the ridges from the skin texture (one rib across, with mip maps so far spines
+// blend into a haze), spines glowing against the sun, old woody bark at the base. Cacti do not move.
 Shader "Flora/Cactus"
 {
     Properties
@@ -12,6 +12,11 @@ Shader "Flora/Cactus"
         _TintVariation ("Tint Between Cacti", Range(0, 0.5)) = 0.1
         _GrooveShade ("Shade In Grooves (1 - none)", Range(0, 1)) = 0.6
         _GrainStrength ("Skin Grain", Range(0, 1)) = 0.3
+
+        [Header(Skin Texture)]
+        [NoScaleOffset] _SkinMap ("Skin Mask (r spine, g felt, b grain)", 2D) = "black" {}
+        [NoScaleOffset] _SkinNormal ("Skin Relief (rg normal)", 2D) = "bump" {}
+        _AreolesPerTile ("Areoles Per Texture Tile", Float) = 4
 
         [Header(Spines)]
         _SpineColor ("Spine Colour", Color) = (0.74, 0.7, 0.62, 1)
@@ -29,6 +34,7 @@ Shader "Flora/Cactus"
         [Header(Light)]
         _Wrap ("Soft Light", Range(0, 1)) = 0.35
         _ShadowSoftness ("Shadow Softness", Range(0, 1)) = 0.2
+        _FarSelfShadow ("Far Self Shadow", Range(0, 1)) = 0.85
         _SpecularStrength ("Highlight", Range(0, 1)) = 0.08
         _SpecularPower ("Highlight Sharpness", Range(4, 256)) = 24
         _DetailFadeStart ("Detail Fade Start (m)", Float) = 15
@@ -57,6 +63,7 @@ Shader "Flora/Cactus"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "CactusLit.hlsl"
             ENDHLSL
         }
@@ -74,7 +81,8 @@ Shader "Flora/Cactus"
             #pragma vertex ShadowVertex
             #pragma fragment DepthFragment
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #define CACTUS_SHADOW_PASS
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #define FLORA_SHADOW_PASS
             #include "CactusDepth.hlsl"
             ENDHLSL
         }
@@ -90,6 +98,7 @@ Shader "Flora/Cactus"
             #pragma target 4.5
             #pragma vertex DepthVertex
             #pragma fragment DepthFragment
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "CactusDepth.hlsl"
             ENDHLSL
         }
@@ -104,6 +113,7 @@ Shader "Flora/Cactus"
             #pragma target 4.5
             #pragma vertex DepthVertex
             #pragma fragment NormalsFragment
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "CactusDepth.hlsl"
             ENDHLSL
         }
