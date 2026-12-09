@@ -33,32 +33,20 @@ namespace Flora
     /// Builds tufts of one kind into a single mesh, each tuft at each detail level as its own submesh, so one mesh
     /// and one material draw every tuft of the kind. All detail levels of one seed share the same leaves, so a tuft
     /// does not change its look when it switches level.
-    /// Vertex data the bush shader reads: uv0 - across and along the leaf; uv1.x - along the leaf, uv1.y - the
-    /// leaf's own random number; colour r - the same random number, g - how open to the sky, b - how old the leaf is.
+    /// Vertex data the bush shader reads: uv0.x - across the leaf, uv0.y - along the blade, 0 at its base and 1 at its
+    /// tip, below 0 on the stalk; uv1.x - along the whole leaf, uv1.y - the leaf's own random number; colour r - the
+    /// same random number, g - how open to the sky, b - how old the leaf is.
     /// </summary>
     public sealed class BushMeshBuilder
     {
-        private const float GoldenAngle = 2.39996323f;
-        private const float FullTurn = 2f * Mathf.PI;
         private const float HalfPi = 0.5f * Mathf.PI;
-        private const float BaseRingShare = 0.05f;
-        private const float InnerReachShare = 0.18f;
-        private const float InnerControlReach = 0.08f;
-        private const float OuterControlReach = 0.5f;
-        private const float InnerControlHeight = 0.8f;
-        private const float OuterControlHeight = 0.62f;
-        private const float OuterTipHeight = 0.55f;
-        private const float InnerLengthShare = 0.85f;
-        // Young leaves in the middle are smoother than the old ones at the rim.
-        private const float InnerWaveShare = 0.35f;
-        private const float LengthJitter = 0.2f;
-        private const float WidthJitter = 0.2f;
-        private const float YawJitter = 0.35f;
-        private const float TwistJitter = 0.5f;
         private const float BaseWidthShare = 0.12f;
-        private const float WaveEdgePower = 1.5f;
         private const float BaseShade = 0.35f;
         private const float InnerShade = 0.8f;
+        // A straight stalk needs fewer rows than the curved blade: it gets this share of rows for its share of length.
+        private const float StalkRowShare = 0.5f;
+        // With a stalk the blade keeps at least two segments, so it has a widest middle at every detail level.
+        private const int MinBladeSegments = 2;
         private const int TrianglesPerQuad = 2;
         private const int CornersPerTriangle = 3;
 
@@ -68,6 +56,8 @@ namespace Flora
         private readonly List<Color> colors = new List<Color>();
         private readonly List<int[]> submeshes = new List<int[]>();
         private readonly List<int> indices = new List<int>();
+        // Every detail level of a tuft has the same leaves; they are laid out once per seed.
+        private readonly Dictionary<uint, LeafPlan[]> plans = new Dictionary<uint, LeafPlan[]>();
 
         public int SubmeshCount => submeshes.Count;
 
@@ -76,7 +66,12 @@ namespace Flora
         {
             if (shape == null) throw new ArgumentNullException(nameof(shape));
             shape.Validate();
-            var leaves = PlanLeaves(shape, seed);
+            if (!plans.TryGetValue(seed, out var leaves))
+            {
+                leaves = BushLeafLayout.Plan(shape, seed);
+                plans.Add(seed, leaves);
+            }
+
             indices.Clear();
             for (var index = 0; index < leaves.Length; index += detail.LeafStep)
                 AddLeaf(shape, leaves[index], detail);
@@ -100,73 +95,46 @@ namespace Flora
             return mesh;
         }
 
-        private static LeafPlan[] PlanLeaves(BushShape shape, uint seed)
-        {
-            var random = new FloraRandom(seed);
-            var startYaw = random.Range(0f, FullTurn);
-            var leaves = new LeafPlan[shape.leafCount];
-            var lastLeaf = Mathf.Max(1, shape.leafCount - 1);
-            for (var index = 0; index < leaves.Length; index++)
-            {
-                var variation = shape.leafVariation;
-                leaves[index] = new LeafPlan(
-                    yaw: startYaw + index * GoldenAngle + random.Range(-YawJitter, YawJitter) * variation,
-                    openness: Mathf.Clamp01((float)index / lastLeaf + random.Range(-variation, variation) / lastLeaf),
-                    lengthScale: 1f + random.Range(-LengthJitter, LengthJitter) * variation,
-                    widthScale: 1f + random.Range(-WidthJitter, WidthJitter) * variation,
-                    twist: random.Range(-TwistJitter, TwistJitter) * variation,
-                    leftWavePhase: random.Range(0f, FullTurn),
-                    rightWavePhase: random.Range(0f, FullTurn),
-                    random: random.Value());
-            }
-
-            return leaves;
-        }
-
         private void AddLeaf(BushShape shape, LeafPlan leaf, BushDetail detail)
         {
             var outward = new Vector3(Mathf.Cos(leaf.Yaw), 0f, Mathf.Sin(leaf.Yaw));
-            var flatSide = new Vector3(-outward.z, 0f, outward.x);
             var open = leaf.Openness;
-            var length = Mathf.Lerp(InnerLengthShare, 1f, open) * leaf.LengthScale;
-            var reach = Mathf.Lerp(InnerReachShare, 1f, open) * shape.spread * length;
-            var tipHeight = shape.height * length * Mathf.Lerp(1f, OuterTipHeight * (1f - shape.droop), open * open);
-            var start = outward * (shape.spread * BaseRingShare);
-            var control = outward * (reach * Mathf.Lerp(InnerControlReach, OuterControlReach, open))
-                          + Vector3.up * (shape.height * length * Mathf.Lerp(InnerControlHeight, OuterControlHeight, open));
-            var tip = outward * reach + Vector3.up * tipHeight;
-            var width = shape.leafWidth * leaf.WidthScale * detail.WidthBoost;
+            var spine = BushLeafSpine.Plan(shape, outward, open, BushLeafLayout.LengthAt(open, leaf.LengthScale));
             var firstVertex = positions.Count;
+            var stalkSegments = StalkSegments(shape.stalk, detail.Rows - 1);
 
             for (var row = 0; row < detail.Rows; row++)
             {
-                var along = row / (float)(detail.Rows - 1);
-                var spine = Bezier(start, control, tip, along);
-                var forward = BezierTangent(start, control, tip, along).normalized;
-                var side = (flatSide * Mathf.Cos(leaf.Twist) + Vector3.up * Mathf.Sin(leaf.Twist)).normalized;
-                var face = Vector3.Cross(side, forward).normalized;
-                side = Vector3.Cross(forward, face);
-                var halfWidth = 0.5f * width * WidthAt(along, shape.widestAt);
-                var envelope = Mathf.Sin(along * Mathf.PI);
+                var along = AlongAt(row, detail.Rows - 1, stalkSegments, shape.stalk);
+                var leafRow = BushLeafRow.At(shape, leaf, spine, along, detail.WidthBoost);
                 var shade = Mathf.Lerp(BaseShade, 1f, Mathf.Sqrt(along)) * Mathf.Lerp(InnerShade, 1f, open);
-
                 for (var column = 0; column < detail.Columns; column++)
                 {
                     var across = column / (float)(detail.Columns - 1);
-                    var signedAcross = 2f * across - 1f;
-                    var edge = Mathf.Abs(signedAcross);
-                    var phase = signedAcross < 0f ? leaf.LeftWavePhase : leaf.RightWavePhase;
-                    var wave = shape.edgeWaveHeight * Mathf.Lerp(InnerWaveShare, 1f, open) * Mathf.Pow(edge, WaveEdgePower) * envelope
-                               * Mathf.Sin(FullTurn * shape.edgeWaves * along + phase);
-                    var lift = shape.cup * 2f * halfWidth * edge * edge + wave;
-                    positions.Add(spine + side * (signedAcross * halfWidth) + face * lift);
-                    leafUvs.Add(new Vector2(across, along));
+                    positions.Add(leafRow.PointAcross(shape, leaf, 2f * across - 1f));
+                    leafUvs.Add(new Vector2(across, leafRow.BladeAlong));
                     bendUvs.Add(new Vector2(along, leaf.Random));
                     colors.Add(new Color(leaf.Random, shade, open, 1f));
                 }
             }
 
             AddQuads(firstVertex, detail.Rows, detail.Columns);
+        }
+
+        /// <summary>How many of a leaf's segments go to its stalk: none without one, else at least one, leaving the blade two.</summary>
+        private static int StalkSegments(float stalk, int segments)
+        {
+            if (stalk <= 0f) return 0;
+            var wanted = Mathf.RoundToInt(segments * stalk * StalkRowShare);
+            return Mathf.Max(1, Mathf.Min(wanted, segments - MinBladeSegments));
+        }
+
+        /// <summary>Where a row sits along the whole leaf: the stalk's rows share its length, the blade's rows the rest.</summary>
+        private static float AlongAt(int row, int segments, int stalkSegments, float stalk)
+        {
+            if (stalkSegments == 0) return row / (float)segments;
+            if (row <= stalkSegments) return stalk * row / stalkSegments;
+            return stalk + (1f - stalk) * (row - stalkSegments) / (segments - stalkSegments);
         }
 
         private void AddQuads(int firstVertex, int rows, int columns)
@@ -187,54 +155,22 @@ namespace Flora
             }
         }
 
-        /// <summary>Leaf width at a point along it, share of the widest: a long taper to the base, a pointed tip.</summary>
-        internal static float WidthAt(float along, float widestAt)
+        /// <summary>
+        /// Leaf width at a point along it, share of the widest. roundness 0 - a long taper to the base and a pointed
+        /// tip; 1 - an oval, full from near the base almost to the tip, which ends in a short point.
+        /// </summary>
+        internal static float WidthAt(float along, float widestAt, float roundness)
         {
             if (along <= widestAt)
             {
                 var rise = along / widestAt;
-                return Mathf.Lerp(BaseWidthShare, 1f, rise * rise * (3f - 2f * rise));
+                var taper = rise * rise * (3f - 2f * rise);
+                var oval = Mathf.Sqrt(1f - (1f - rise) * (1f - rise));
+                return Mathf.Lerp(BaseWidthShare, 1f, Mathf.Lerp(taper, oval, roundness));
             }
 
             var fall = (along - widestAt) / (1f - widestAt);
-            return Mathf.Cos(fall * HalfPi);
-        }
-
-        private static Vector3 Bezier(Vector3 start, Vector3 control, Vector3 end, float along)
-        {
-            var rest = 1f - along;
-            return rest * rest * start + 2f * rest * along * control + along * along * end;
-        }
-
-        private static Vector3 BezierTangent(Vector3 start, Vector3 control, Vector3 end, float along) =>
-            2f * (1f - along) * (control - start) + 2f * along * (end - control);
-
-        private readonly struct LeafPlan
-        {
-            public LeafPlan(float yaw, float openness, float lengthScale, float widthScale, float twist,
-                float leftWavePhase, float rightWavePhase, float random)
-            {
-                Yaw = yaw;
-                Openness = openness;
-                LengthScale = lengthScale;
-                WidthScale = widthScale;
-                Twist = twist;
-                LeftWavePhase = leftWavePhase;
-                RightWavePhase = rightWavePhase;
-                Random = random;
-            }
-
-            public float Yaw { get; }
-
-            /// <summary>0 - a young leaf standing up in the middle, 1 - an old one spread out at the rim.</summary>
-            public float Openness { get; }
-
-            public float LengthScale { get; }
-            public float WidthScale { get; }
-            public float Twist { get; }
-            public float LeftWavePhase { get; }
-            public float RightWavePhase { get; }
-            public float Random { get; }
+            return Mathf.Lerp(Mathf.Cos(fall * HalfPi), Mathf.Sqrt(Mathf.Max(0f, 1f - fall * fall)), roundness);
         }
     }
 }

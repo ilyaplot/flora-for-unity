@@ -1,7 +1,8 @@
 // Leafy tufts drawn by FloraBushes: two-sided leaves lit the way Flora grass is lit, light shining through them from
 // behind, the midrib and fine veins drawn on top of the leaf texture, the grass's colour patches, and the leaves
 // bending with the scene's FloraWind and its pushes. Every leaf of every tuft is a little different, places differ
-// by a noise map, and far tufts lose their single-leaf detail so they do not flicker.
+// by a noise map, and far tufts lose their single-leaf detail so they do not flicker. Leaves may stand on bare
+// stalks, carry pale stripes, have a coloured underside and a faint pearly sheen; all of it is off by default.
 Shader "Flora/Bush"
 {
     Properties
@@ -27,6 +28,22 @@ Shader "Flora/Bush"
         _TranslucencyColor ("Light Through Leaf", Color) = (0.65, 0.85, 0.2, 1)
         _Translucency ("Translucency", Range(0, 2)) = 0.7
         _NormalSoftening ("Round Tuft Shading", Range(0, 1)) = 0.35
+
+        [Header(Stalk Stripes Underside And Sheen)]
+        _StalkColor ("Stalk Colour", Color) = (0.28, 0.12, 0.07, 1)
+        _UndersideColor ("Underside Colour", Color) = (0.3, 0.05, 0.09, 1)
+        _Underside ("Underside Colour Strength", Range(0, 1)) = 0
+        _StripeColor ("Stripe Colour", Color) = (0.95, 0.93, 0.88, 1)
+        _StripeYoungColor ("Young Stripe Colour", Color) = (0.95, 0.7, 0.76, 1)
+        _Stripes ("Stripes", Range(0, 1)) = 0
+        _StripeBunches ("Stripe Bunches Along Leaf", Float) = 14
+        _StripeSlant ("Stripe Slant", Float) = 0.08
+        _StripeWidth ("Stripe Width", Range(0, 1)) = 0.5
+        _StripeReach ("Stripe Reach To Edge", Range(0, 1)) = 0.8
+        _PaleLeaves ("Pale Leaves", Range(0, 1)) = 0.08
+        _PearlColor ("Pearl Colour", Color) = (0.4, 0.62, 1, 1)
+        _PearlEdgeColor ("Pearl Colour Edge On", Color) = (0.66, 0.45, 1, 1)
+        _Pearl ("Pearl Sheen", Range(0, 1)) = 0
 
         [Header(Light)]
         _Wrap ("Soft Light", Range(0, 1)) = 0.5

@@ -36,8 +36,8 @@ namespace Flora
         private const int CoarseLeafStep = 2;
         private const float CoarseWidthBoost = 1.35f;
         // Far away every second leaf is left, wider, as a flat diamond: three rows keep the arch and the widest middle,
-        // two rows would lay a zero-width leaf flat on the ground.
-        private const int FarRows = 3;
+        // two rows would lay a zero-width leaf flat on the ground. A leaf with a stalk spends one row on it.
+        private const int FarRows = 4;
         private const int FarColumns = 2;
         private const int FarLeafStep = 2;
         private const float FarWidthBoost = 1.8f;

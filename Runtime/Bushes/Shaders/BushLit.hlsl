@@ -5,6 +5,7 @@
 // a small sun highlight and light through the leaf; no sky reflection, which turns a leaf into plastic.
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "BushStripes.hlsl"
 
 #define BUSH_TIP_START 0.2
 #define BUSH_MIDRIB_FADE_TO_TIP 0.7
@@ -32,6 +33,10 @@
 // Share of sunlight a tuft keeps on average after its leaves shade each other. Far tufts cast no shadow on
 // themselves (their leaves are too small for the shadow map), so they take this average instead.
 #define BUSH_FAR_SELF_SHADOW 0.6
+// The stalk's colour turns into the blade's over this share of the blade's length below it.
+#define BUSH_STALK_BLEND 0.05
+// The pearly sheen shows in the highlight and where the leaf turns edge on, sharper with a higher power.
+#define BUSH_PEARL_RIM_POWER 3.0
 
 struct Attributes
 {
@@ -58,6 +63,8 @@ struct Varyings
     // x - 0 at the leaf base, 1 at its tip (leafUv repeats the texture along the leaf and cannot say that);
     // y - detail fade, 0 near, 1 far; z - colour patch noise; w - place, -1 poor, 1 lush.
     half4 detail : TEXCOORD7;
+    // x - across the leaf; y - along the blade, 0 at its base, 1 at its tip, below 0 on the stalk.
+    float2 bladeUv : TEXCOORD8;
 };
 
 Varyings LitVertex(Attributes input)
@@ -77,6 +84,7 @@ Varyings LitVertex(Attributes input)
     output.normalWS = normalWS;
     output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz), input.tangentOS.w * GetOddNegativeScale());
     output.leafUv = TRANSFORM_TEX(input.leafUv, _BaseMap);
+    output.bladeUv = input.leafUv;
     output.leaf = half4(input.color.r, input.color.g, input.color.b, tuft.tint);
     output.tuftCentreWS = tuft.position + float3(0, _TuftHeight * tuft.scale * tuft.heightScale * BUSH_TUFT_CENTRE_SHARE, 0);
     output.detail = half4(input.bendUv.x, BushDetailFade(tuft.position),
@@ -85,21 +93,28 @@ Varyings LitVertex(Attributes input)
     return output;
 }
 
+// 1 on the bare stalk below the blade, 0 on the blade; along - along the blade, below 0 on the stalk.
+half OnStalk(float along)
+{
+    return 1.0 - smoothstep(-BUSH_STALK_BLEND, 0.0, along);
+}
+
 // Leaf colour; rust - how brown the old tip is here, grain - the texture's own light and dark, 0..1.
 half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
 {
-    float2 uv = input.leafUv;
-    float along = input.detail.x;
+    float across = abs(input.bladeUv.x - 0.5) * 2.0;
+    half stalk = OnStalk(input.bladeUv.y);
+    float along = saturate(input.bladeUv.y);
     half fade = input.detail.y;
-    half3 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
+    half3 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.leafUv).rgb;
     grain = saturate((Luminance(texel) - BUSH_DETAIL_MEAN) * BUSH_GRAIN_CONTRAST + 0.5);
-    half3 albedo = lerp(texel, BUSH_DETAIL_MEAN, fade);
+    half3 detail = lerp(texel, BUSH_DETAIL_MEAN, fade);
+    half3 albedo = detail;
 
     albedo *= lerp(_BaseColor.rgb, _TipColor.rgb, smoothstep(BUSH_TIP_START, 1.0, along));
     albedo *= 1.0 + (input.leaf.w * 2.0 - 1.0) * _TintVariation;
     albedo *= 1.0 + (input.leaf.x * 2.0 - 1.0) * _LeafLightness * (1.0 - fade);
 
-    float across = abs(uv.x - 0.5) * 2.0;
     float midrib = (1.0 - smoothstep(_MidribWidth * 0.5, _MidribWidth, across)) * (1.0 - along * BUSH_MIDRIB_FADE_TO_TIP);
     albedo = lerp(albedo, _MidribColor.rgb, midrib * _MidribStrength * (1.0 - fade));
 
@@ -107,6 +122,14 @@ half3 LeafAlbedo(Varyings input, bool frontFace, out half rust, out half grain)
     float veinLine = frac(along * _VeinDensity - across * _VeinSlant);
     float vein = saturate(1.0 - abs(veinLine - 0.5) * 2.0 / BUSH_VEIN_WIDTH);
     albedo *= 1.0 - vein * _VeinStrength * smoothstep(BUSH_VEIN_EDGE_START, BUSH_VEIN_EDGE_FULL, across) * (1.0 - fade);
+
+    // Pale lines in bunches, pink on young leaves and white on old ones.
+    half stripes = LeafStripes(across, along, input.leaf.x, fade) * _Stripes;
+    albedo = lerp(albedo, StripeColour(input.leaf.z) * detail / BUSH_DETAIL_MEAN, stripes);
+
+    // The bare stalk has its own colour; the blade's underside may have one too.
+    albedo = lerp(albedo, _StalkColor.rgb * detail / BUSH_DETAIL_MEAN, stalk);
+    if (!frontFace) albedo = lerp(albedo, _UndersideColor.rgb * detail / BUSH_DETAIL_MEAN, _Underside * (1.0 - stalk));
 
     // The grass's colour patches: darker on one side of the noise, dry on the other.
     half patch = input.detail.z;
@@ -127,7 +150,8 @@ half3 LeafNormal(Varyings input, bool frontFace, half fade)
     // Relief of the veins; seen from behind a thin leaf shows the same relief turned inside out.
     float3 faceNormal = normalize(input.normalWS);
     float3 bitangent = input.tangentWS.w * cross(faceNormal, input.tangentWS.xyz);
-    half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.leafUv), _BumpScale * (1.0 - fade));
+    half relief = _BumpScale * (1.0 - fade) * (1.0 - OnStalk(input.bladeUv.y));
+    half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.leafUv), relief);
     float3 normalWS = normalize(TransformTangentToWorld(normalTS, half3x3(input.tangentWS.xyz, bitangent, faceNormal)));
     normalWS *= frontFace ? 1.0 : -1.0;
     // Far away a tuft is shaded as one round shape: single leaves there are smaller than a pixel and would flicker.
@@ -174,9 +198,18 @@ half4 LitFragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : 
     half highlight = pow(saturate(dot(normalWS, halfDirection)), _SpecularPower) * _SpecularStrength * gloss;
     half3 specular = sun.color * (highlight * sun.shadowAttenuation);
 
-    half3 ambient = SampleSH(normalWS) * albedo * indirectOcclusion;
+    half3 skyLight = SampleSH(normalWS) * indirectOcclusion;
+    half3 ambient = skyLight * albedo;
 
-    half3 color = (direct + translucent + specular + ambient) * baseShade;
+    // A faint mother-of-pearl sheen on the blade's upper face: blue in its highlight, violet where it turns edge on.
+    half edgeOn = 1.0 - saturate(dot(normalWS, viewDirectionWS));
+    half sheen = _Pearl * gloss * (1.0 - OnStalk(input.bladeUv.y)) * (frontFace ? 1.0 : 0.0);
+    half3 pearlColour = lerp(_PearlColor.rgb, _PearlEdgeColor.rgb, edgeOn);
+    half3 pearl = pearlColour * sheen * (pow(edgeOn, BUSH_PEARL_RIM_POWER)
+                                         * Luminance(skyLight + sun.color * (wrapped * shadow))
+                                         + highlight * Luminance(sun.color) * sun.shadowAttenuation);
+
+    half3 color = (direct + translucent + specular + ambient + pearl) * baseShade;
     color = MixFog(color, input.fogFactor);
     return half4(color, 1);
 }
