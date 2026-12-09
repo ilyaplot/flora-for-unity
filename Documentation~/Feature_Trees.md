@@ -21,6 +21,19 @@
 
 Bark and leaves are two meshes, two materials: `Flora/TreeBark` and `Flora/TreeLeaves`. Textures come from the material; the package ships none.
 
+## Age
+
+A tree of one kind can be any age, from a seedling to an old giant. `TreeShape` describes the kind at `TreeGrowth.shapeAge`; `TreeAging.Grow(shape, growth, age)` grows the shape for any other age. The tree is regrown rather than scaled:
+
+- Height follows a Chapman–Richards curve (`growthRate`, `growthCurve`), and the stem thickens faster than the tree grows taller (`stemThickening`). Past the shape's age the stem keeps thickening.
+- A seedling has one branch order and a few small leaves. A young tree keeps its leader through a narrow crown, with steep branches, smooth bark and no buttresses.
+- From about half the shape's age the crown fills in: leaves grow further in along the twigs and get a little larger. Twigs and leaves per cluster stay the same, because more of them would cost several times the triangles.
+- An old tree has lower forks, a wider crown, bigger buttresses and rougher bark.
+
+Leaves stay about the same size at every age; what changes is how many there are.
+
+A stand whose trees each have their own age is laid out once. `TreeStand.ByAge` sends each tree to the nearest of a few age classes and scales it by how much taller or shorter its own age makes it. Each class is one `FloraTrees`, and `FloraTrees.Plant(trees)` stands those trees instead of scattering. A stem thinner than 1 cm gets no collider: a seedling bends out of the way. The ground check lets a low tree keep its leaves a tenth of its height above the ground.
+
 ## Detail and distance
 
 Each variant is built at three detail levels: fewer bark sides, thin twigs dropped, every second or fourth leaf kept, flat and made larger so the crown keeps its mass. The defaults switch at 15, 40 and 110 m. Beyond 110 m each tree is its far picture: when the grove is built, every variant is baked from 8 sides into a colour atlas and a facing atlas, and a card turned to the camera shows the side it looks at. The far picture is lit by the scene's sun when it is drawn, so near and far trees darken together. Trees shrink away over the last `fadeDistance` before `maxDistance` (300 m). Far leaves lose single-leaf shading (`_DetailFadeStart`, `_DetailFadeEnd`) and their cut-out is kept full in far mips (`_MipAlphaBoost`), so crowns do not flicker.

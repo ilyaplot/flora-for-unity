@@ -11,6 +11,8 @@ namespace Flora
     {
         // A branch keeps at least this far above the ground, metres.
         public const float Clearance = 0.3f;
+        // A low tree, a seedling, keeps its branches and leaf clusters this share of its height above the ground instead.
+        private const float LowTreeClearance = 0.1f;
         private const int Turns = 8;
         private const float FullTurn = 2f * Mathf.PI;
 
@@ -32,15 +34,18 @@ namespace Flora
         /// <summary>Whether every branch above the stem and every leaf cluster stays above the ground.</summary>
         public static bool Clears(FloraInstance tree, TreeSkeleton skeleton, TreeShape shape, Func<Vector2, float> heightAt)
         {
+            var low = shape.height * tree.HeightScale * tree.Scale * LowTreeClearance;
+            var clearance = Mathf.Min(Clearance, low);
+            var clusterReach = Mathf.Min(shape.clusterRadius, low);
             foreach (var axis in skeleton.Axes)
             {
                 if (axis.Order == 0) continue;
                 foreach (var node in axis.Nodes)
-                    if (!Above(tree, node.Position, node.Radius, heightAt)) return false;
+                    if (!Above(tree, node.Position, node.Radius, heightAt, clearance)) return false;
             }
 
             foreach (var cluster in skeleton.Clusters)
-                if (!Above(tree, cluster.Node.Position, shape.clusterRadius, heightAt)) return false;
+                if (!Above(tree, cluster.Node.Position, clusterReach, heightAt, clearance)) return false;
             return true;
         }
 
@@ -54,10 +59,10 @@ namespace Flora
                 (cosine * point.z - sine * point.x) * tree.Scale);
         }
 
-        private static bool Above(FloraInstance tree, Vector3 point, float reach, Func<Vector2, float> heightAt)
+        private static bool Above(FloraInstance tree, Vector3 point, float reach, Func<Vector2, float> heightAt, float clearance)
         {
             var world = WorldOf(tree, point);
-            return world.y - reach * tree.Scale >= heightAt(new Vector2(world.x, world.z)) + Clearance;
+            return world.y - reach * tree.Scale >= heightAt(new Vector2(world.x, world.z)) + clearance;
         }
     }
 }

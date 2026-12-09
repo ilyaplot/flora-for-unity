@@ -148,6 +148,9 @@ namespace Flora
         [Range(0f, 2f)] public float litterReach = DefaultLitterReach;
 
         /// <summary>Throws when a number cannot make a tree, so a typo shows up at once and not as an empty grove.</summary>
+        /// <summary>A separate copy, to change without touching this one.</summary>
+        public TreeShape Copy() => (TreeShape)MemberwiseClone();
+
         public void Validate()
         {
             Require(height >= MinSize, nameof(height), height);

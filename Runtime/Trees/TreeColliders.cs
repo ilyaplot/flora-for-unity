@@ -16,6 +16,8 @@ namespace Flora
         private const float Half = 0.5f;
         // Length of one capsule along the stem, metres.
         private const float PieceLength = 1f;
+        // A stem thinner than this, a seedling's, bends out of the way: nothing to stop at.
+        public const float SolidFromRadius = 0.01f;
         private GameObject holder;
 
         public void Build(Transform parent, IReadOnlyList<FloraInstance> trees, IReadOnlyList<TreeSkeleton> skeletons, TreeShape shape)
@@ -27,11 +29,12 @@ namespace Flora
             {
                 var stemRadius = 0f;
                 foreach (var axis in skeletons[(int)tree.Variant].Axes)
-                {
-                    if (axis.Order != 0) continue;
-                    AddStem(tree, axis, shape);
-                    stemRadius = Mathf.Max(stemRadius, axis.Nodes[0].Radius * tree.Scale);
-                }
+                    if (axis.Order == 0)
+                        stemRadius = Mathf.Max(stemRadius, axis.Nodes[0].Radius * tree.Scale);
+                if (stemRadius < SolidFromRadius) continue;
+                foreach (var axis in skeletons[(int)tree.Variant].Axes)
+                    if (axis.Order == 0)
+                        AddStem(tree, axis, shape);
 
                 // A pole up the middle fills the fork between stems, where someone could otherwise wedge and stand.
                 var crownTop = tree.Position + Vector3.up * (shape.height * tree.Scale * tree.HeightScale);
