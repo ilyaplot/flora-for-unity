@@ -38,6 +38,8 @@ For leafy tufts add `FloraBushes`, give it a material with the `Flora/Bush` shad
 
 For trees and branchy bushes add `FloraTrees`, give it a bark material (`Flora/TreeBark`), a leaf material (`Flora/TreeLeaves`) and a Terrain, and set the tree's shape, motion and grove in the inspector. See [Trees and branchy bushes](Documentation~/Feature_Trees.md).
 
+For columnar cacti add `FloraCacti`, give it a material with the `Flora/Cactus` shader and a Terrain, and set the shape and the scatter in the inspector. `CactusSkin.Bake` draws a spiny skin texture for the material. Cacti are solid: walkers bump into them and cannot jump onto them. See [Columnar cacti](Documentation~/Feature_Cacti.md).
+
 More detail on each part is in [Documentation~](Documentation~/Features_Overview.md).
 
 ## Scripting

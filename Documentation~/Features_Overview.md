@@ -37,6 +37,9 @@ The shared wind, pushes from footsteps and impacts, the leafy tuft generator and
 ## Trees and branchy bushes
 Trees, branchy bushes and forking desert trees grown in code from numbers, with wind, pushes, detail levels and far pictures, are in [Feature_Trees.md](Feature_Trees.md).
 
+## Columnar cacti
+Tall cacti with arms and clusters of columns, grown in code from numbers, with ribs that fade out at a distance and colliders that walkers cannot pass or climb, are in [Feature_Cacti.md](Feature_Cacti.md).
+
 ## Quick Success Checklist
 - Depth Texture enabled in URP Renderer Data.
 - GrassRenderer attached with compute shaders, material, terrain, and camera assigned.
