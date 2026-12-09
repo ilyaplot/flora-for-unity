@@ -3,6 +3,7 @@
 // bending with the scene's FloraWind and its pushes. Every leaf of every tuft is a little different, places differ
 // by a noise map, and far tufts lose their single-leaf detail so they do not flicker. Leaves may stand on bare
 // stalks, carry pale stripes, have a coloured underside and a faint pearly sheen; all of it is off by default.
+// Thick succulent leaves with teeth and a tip spine come from the mesh; the teeth and spine take their own colour.
 Shader "Flora/Bush"
 {
     Properties
@@ -44,6 +45,30 @@ Shader "Flora/Bush"
         _PearlColor ("Pearl Colour", Color) = (0.4, 0.62, 1, 1)
         _PearlEdgeColor ("Pearl Colour Edge On", Color) = (0.66, 0.45, 1, 1)
         _Pearl ("Pearl Sheen", Range(0, 1)) = 0
+        _ThornColor ("Teeth And Spine Colour", Color) = (0.17, 0.11, 0.07, 1)
+        _DeadLeafColor ("Dead Leaf Colour", Color) = (0.42, 0.33, 0.22, 1)
+        [Header(Imprints)]
+        _Imprint ("Imprints Of Neighbour Leaves", Range(0, 1)) = 0
+        _ImprintColor ("Imprint Colour", Color) = (0.86, 0.9, 0.88, 1)
+
+        [Header(Ground)]
+        _GroundBounceColor ("Light From The Ground", Color) = (0.8, 0.6, 0.4, 1)
+        _GroundBounce ("Light From The Ground Strength", Range(0, 1)) = 0
+        _DustColor ("Dust Colour", Color) = (0.62, 0.5, 0.38, 1)
+        _Dust ("Dust On Low Parts", Range(0, 1)) = 0
+        _DustHeight ("Dust Reaches Up (m)", Float) = 0.25
+
+        [Header(Grass)]
+        _SpikeColor ("Flower Spike Colour", Color) = (0.62, 0.55, 0.45, 1)
+        _DeadShare ("Old Dead Blades, In Dead Leaf Colour", Range(0, 1)) = 0
+        _SpikeSway ("Spike Sway (times the leaves')", Range(1, 4)) = 1
+        [Header(Levels of detail)]
+        // Far tufts draw fewer leaves, each wider (FloraLod.hlsl); a least share of 1 never thins them.
+        _LodFullDetailEnd ("All Leaves Up To (m)", Float) = 5
+        _LodLeastDetailStart ("Fewest Leaves From (m)", Float) = 80
+        _LodLeastShare ("Fewest Leaves, Share", Range(0, 1)) = 1
+        // Set by FloraBushes every frame.
+        [HideInInspector] _LeafCount ("Leaves In A Tuft", Float) = 1
 
         [Header(Light)]
         _Wrap ("Soft Light", Range(0, 1)) = 0.5
@@ -65,6 +90,11 @@ Shader "Flora/Bush"
 
         [Header(Motion)]
         _TuftHeight ("Tuft Height (m)", Float) = 0.5
+        [Header(Each tuft its own shape)]
+        _TuftLean ("Leans To One Side, Share Of Height", Range(0, 1)) = 0
+        _TuftLobes ("Lobes And Hollows Around", Range(0, 1)) = 0
+        _TuftFlatTop ("Flat Top", Range(0, 1)) = 0
+        _LodgedShare ("Leaves Lying Lodged, Share", Range(0, 0.5)) = 0
         _WindLean ("Lean In Gusts (m)", Float) = 0.035
         _SwayAmount ("Sway (m)", Float) = 0.012
         _SwaySpeed ("Sway Speed", Float) = 1.6

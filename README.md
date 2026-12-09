@@ -2,7 +2,7 @@
 
 GPU vegetation for the Universal Render Pipeline. A compute shader places hundreds of thousands of grass blades on a grid, culls them by distance, frustum and occlusion every frame, and sorts the visible ones into three levels of detail drawn with indirect instancing. The grass has colour patches, soft patch edges painted with a density map, and a distance fade that keeps far grass from shimmering.
 
-Leafy tufts are built in code from a few numbers and scattered in groups, also culled and drawn on the GPU. One shared wind moves every plant, and local pushes part them where a character walks or something heavy lands.
+Leafy tufts and succulent rosettes are built in code from a few numbers and scattered in groups, also culled and drawn on the GPU. One shared wind moves every plant, and local pushes part them where a character walks or something heavy lands.
 
 Requires Unity 6000.3 or later, URP 17.3, and a graphics API with compute shaders (Direct3D 11 or 12, Vulkan, Metal).
 
@@ -37,6 +37,8 @@ Occlusion culling reads the depth of the previous frame. The component adds its 
 For leafy tufts add `FloraBushes`, give it a material with the `Flora/Bush` shader and a Terrain, and set the shape and the groups in the inspector. Put `FloraToucher` on a character so plants part under its feet and tufts raise an event when it walks into them. See [Wind, pushes and leafy tufts](Documentation~/Feature_Wind_Pushes_and_Bushes.md).
 
 For trees and branchy bushes add `FloraTrees`, give it a bark material (`Flora/TreeBark`), a leaf material (`Flora/TreeLeaves`) and a Terrain, and set the tree's shape, motion and grove in the inspector. See [Trees and branchy bushes](Documentation~/Feature_Trees.md).
+
+For columnar cacti add `FloraCacti`, give it a material with the `Flora/Cactus` shader and a Terrain, and set the shape and the scatter in the inspector. `CactusSkin.Bake` draws a spiny skin texture for the material. Cacti are solid: walkers bump into them and cannot jump onto them. See [Columnar cacti](Documentation~/Feature_Cacti.md).
 
 More detail on each part is in [Documentation~](Documentation~/Features_Overview.md).
 

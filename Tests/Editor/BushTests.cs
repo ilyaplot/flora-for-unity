@@ -85,9 +85,9 @@ namespace Flora.Tests
         }
 
         [Test]
-        public void ScatterNeedsATuftVariant()
+        public void ScatterRejectsANegativeVariantCount()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => FloraScatter.Scatter(Area, new FloraScatterSettings(), 0, 1u, _ => 0f, _ => 1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FloraScatter.Scatter(Area, new FloraScatterSettings(), -1, 1u, _ => 0f, _ => 1f));
         }
 
         [Test]

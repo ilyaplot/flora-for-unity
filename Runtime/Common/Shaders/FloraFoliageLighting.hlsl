@@ -15,6 +15,7 @@
 #define FLORA_PATCH_SHADE_HIGH 0.5
 #define FLORA_PATCH_DRY_LOW 0.5
 #define FLORA_PATCH_DRY_HIGH 0.75
+#define FLORA_MIN_DUST_HEIGHT 0.001
 
 struct FloraFoliageSurface
 {
@@ -91,6 +92,23 @@ FloraFoliageLight FloraLightFoliage(FloraFoliageSurface surface, FloraFoliageSet
     light.skyLight = SampleSH(surface.normalWS) * indirectOcclusion;
     light.color = direct + translucent + specular + light.skyLight * surface.albedo;
     return light;
+}
+
+// Warm light the sunlit ground throws up onto a plant: strongest on faces turned down to the ground, such as the
+// undersides of leaves. bounce - the ground's colour times strength; 0 leaves the plant as it was.
+half3 FloraGroundBounce(half3 albedo, float3 normalWS, FloraFoliageLight light, half3 bounce)
+{
+    half3 sunDirection = GetMainLight().direction;
+    half facingGround = saturate(0.5 - 0.5 * normalWS.y);
+    return albedo * bounce * light.sunColor * (saturate(sunDirection.y) * facingGround);
+}
+
+// Dust and sand settled on the low parts of a plant, thinning out up to dustHeight metres above the ground.
+// dust - how much, 0 none.
+half3 FloraGroundDust(half3 albedo, float heightAboveGround, half3 dustColor, float dustHeight, half dust)
+{
+    half settled = 1.0 - smoothstep(0.0, max(dustHeight, FLORA_MIN_DUST_HEIGHT), heightAboveGround);
+    return lerp(albedo, dustColor, settled * dust);
 }
 
 // The grass's colour patches on a plant: darker on one side of the patch noise, dry on the other.

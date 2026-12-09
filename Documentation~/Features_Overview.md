@@ -32,10 +32,13 @@ Purpose: High-level map of the GPU grass system so readers can find the right de
 - Scene scale: 200 x 200 m terrain, 1,000,000 blades, 60+ FPS on M2 Pro with HiZ on
 
 ## Wind, pushes and leafy tufts
-The shared wind, pushes from footsteps and impacts, the leafy tuft generator and the touch events are in [Feature_Wind_Pushes_and_Bushes.md](Feature_Wind_Pushes_and_Bushes.md).
+The shared wind, pushes from footsteps and impacts, the leafy tuft generator (soft tufts and succulent rosettes such as agave, solid if you want) and the touch events are in [Feature_Wind_Pushes_and_Bushes.md](Feature_Wind_Pushes_and_Bushes.md).
 
 ## Trees and branchy bushes
 Trees, branchy bushes and forking desert trees grown in code from numbers, with wind, pushes, detail levels and far pictures, are in [Feature_Trees.md](Feature_Trees.md).
+
+## Columnar cacti
+Tall cacti with arms and clusters of columns, grown in code from numbers, with ribs that fade out at a distance and colliders that walkers cannot pass or climb, are in [Feature_Cacti.md](Feature_Cacti.md).
 
 ## Quick Success Checklist
 - Depth Texture enabled in URP Renderer Data.
