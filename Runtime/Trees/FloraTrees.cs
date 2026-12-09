@@ -90,6 +90,8 @@ namespace Flora
         [SerializeField, Range(64, 1024)] private int impostorResolution = DefaultImpostorResolution;
 
         private readonly List<FloraInstance> trees = new List<FloraInstance>();
+        // Trees stood by hand instead of scattered, kept with the scene; empty means scatter.
+        [SerializeField, HideInInspector] private List<PlantedTree> planted = new List<PlantedTree>();
         private Mesh barkMesh;
         private Mesh leafMesh;
         private readonly List<Material> drawMaterials = new List<Material>();
@@ -102,9 +104,27 @@ namespace Flora
         private readonly List<TreeSkeleton> skeletons = new List<TreeSkeleton>();
         private readonly TreeColliders colliders = new TreeColliders();
 
-        public TreeShape Shape => shape;
+        public TreeShape Shape
+        {
+            get => shape;
+            set
+            {
+                shape = value ?? throw new System.ArgumentNullException(nameof(value));
+                MarkDirty();
+            }
+        }
         public TreeMotion Motion => motion;
         public FloraScatterSettings Scatter => scatter;
+
+        /// <summary>
+        /// Stands exactly these trees instead of scattering them, for a stand laid out once and split between several
+        /// groves, such as one grove per age (see <see cref="TreeStand"/>). An empty list goes back to scattering.
+        /// </summary>
+        public void Plant(IReadOnlyList<FloraInstance> placed)
+        {
+            planted = PlantedTree.Pack(placed ?? throw new System.ArgumentNullException(nameof(placed)));
+            MarkDirty();
+        }
         /// <summary>Where the trees stand; laid out on first use, so an editor script can read it before the first frame.</summary>
         public IReadOnlyList<FloraInstance> Trees
         {
@@ -189,7 +209,7 @@ namespace Flora
             for (var variant = 0; variant < variants; variant++)
                 skeletons.Add(new TreeSkeleton(shape, seed + (uint)(variant + 1) * VariantSeedStep));
             trees.Clear();
-            foreach (var tree in FloraScatter.Scatter(Area(), scatter, variants, seed, HeightAt, _ => 1f))
+            foreach (var tree in planted.Count > 0 ? PlantedTree.Unpack(planted, variants) : FloraScatter.Scatter(Area(), scatter, variants, seed, HeightAt, _ => 1f))
                 if (TreeGroundCheck.TryClear(tree, skeletons[(int)tree.Variant], shape, HeightAt, out var cleared))
                     trees.Add(cleared);
             trees.Sort((first, second) => first.Variant.CompareTo(second.Variant));
@@ -219,8 +239,8 @@ namespace Flora
             dirty = false;
             EnsureLaidOut();
             Release();
-            if (solidStems && Application.isPlaying) colliders.Build(transform, trees, skeletons, shape);
-            drawBounds = DrawBounds();
+            if (solidStems && Application.isPlaying) colliders.Build(transform, trees, skeletons, shape, Details[0].BarkSides);
+            drawBounds = DrawBoundsOf(trees, shape, transform.position);
             if (trees.Count == 0 || cullCompute == null || !SystemInfo.supportsComputeShaders) return;
 
             var builder = new TreeMeshBuilder();
@@ -281,12 +301,22 @@ namespace Flora
                 ? terrain.SampleHeight(new Vector3(point.x, 0f, point.y)) + terrain.transform.position.y
                 : transform.position.y;
 
-        private Bounds DrawBounds()
+        /// <summary>
+        /// A box round every tree laid out, scattered or planted. Unity skips a whole draw whose box is out of view, so a
+        /// tree outside it would vanish while it stands on screen.
+        /// </summary>
+        internal static Bounds DrawBoundsOf(IReadOnlyList<FloraInstance> trees, TreeShape shape, Vector3 fallback)
         {
-            var reach = shape.BoundingRadius * scatter.LargestScale;
-            var centre = transform.position + Vector3.up * (shape.height * Half);
-            var size = areaSize + (scatter.groupRadius + reach) * 2f;
-            return new Bounds(centre, new Vector3(size, shape.height * scatter.LargestScale * 2f + reach, size));
+            if (trees.Count == 0) return new Bounds(fallback, Vector3.zero);
+            var bounds = new Bounds(trees[0].Position, Vector3.zero);
+            foreach (var tree in trees)
+            {
+                var reach = shape.BoundingRadius * tree.Scale * Mathf.Max(1f, tree.HeightScale);
+                var middle = tree.Position + Vector3.up * (shape.height * Half * tree.Scale * tree.HeightScale);
+                bounds.Encapsulate(new Bounds(middle, Vector3.one * (reach + reach)));
+            }
+
+            return bounds;
         }
 
         private void Release()

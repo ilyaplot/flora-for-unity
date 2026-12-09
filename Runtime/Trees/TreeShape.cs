@@ -35,10 +35,12 @@ namespace Flora
         private const float DefaultClusterCone = 180f;
         private const float DefaultLeafyShare = 0.45f;
         private const float MinSize = 0.05f;
-        private const float MinRadius = 0.005f;
+        private const float MinRadius = 0.001f;
+        internal const int MaxSprays = 8;
+        private static readonly Rect WholeTexture = new Rect(0f, 0f, 1f, 1f);
         private const int MaxStems = 12;
         private const int MaxOrders = 4;
-        private const int MaxChildren = 12;
+        internal const int MaxChildren = 12;
         private const int MaxLeavesPerCluster = 64;
         private const float MaxAngle = 120f;
         private const float MaxLean = 80f;
@@ -76,6 +78,9 @@ namespace Flora
 
         [Tooltip("Children grown by every axis.")]
         [Range(1, MaxChildren)] public int children = DefaultChildren;
+
+        [Tooltip("Limbs off the stem, if not as many as children; 0 grows children limbs.")]
+        [Range(0, MaxChildren)] public int limbs;
 
         [Tooltip("Children only at the axis tip (1) - a fork, as in a Joshua tree; 0 - spread along the whole axis.")]
         [Range(0f, 1f)] public float forkAtTip;
@@ -122,6 +127,8 @@ namespace Flora
         [Tooltip("Around the axis tip, how wide the leaves spread, degrees: 360 a ball, 120 a tuft pointing on.")]
         [Range(0f, MaxCone)] public float clusterCone = DefaultClusterCone;
 
+        [Tooltip("Part of the leaf texture that holds the single leaves, in texture coordinates.")]
+        public Rect leafAtlasArea = WholeTexture;
         [Tooltip("The leaf texture holds this many leaves across; each leaf card shows one of them.")]
         [Range(1, MaxAtlasCells)] public int leafAtlasColumns = 1;
         [Tooltip("The leaf texture holds this many leaves up.")]
@@ -130,6 +137,17 @@ namespace Flora
         [Range(0f, MaxLeafBend)] public float leafArch;
         [Tooltip("How much a leaf's sides rise into a cup across the midrib, share of its width.")]
         [Range(0f, MaxLeafBend)] public float leafCup;
+        [Tooltip("How strictly branches and twigs keep inside the crown's outline: 0 lets them reach past it, 1 stops them at it.")]
+        [Range(0f, 1f)] public float crownTuck;
+        [Tooltip("Cards with a whole spray of leaves on each leaf cluster: they make a crown dense for a few triangles. 0 for none.")]
+        [Range(0, MaxSprays)] public int spraysPerCluster;
+        [Tooltip("Size of a spray card, metres.")]
+        [Min(MinSize)] public float spraySize = 1f;
+        [Tooltip("Part of the leaf texture that holds the sprays, in texture coordinates.")]
+        public Rect sprayAtlasArea = WholeTexture;
+        [Tooltip("The spray part of the texture holds this many sprays across and up.")]
+        [Range(1, MaxAtlasCells)] public int sprayAtlasColumns = 1;
+        [Range(1, MaxAtlasCells)] public int sprayAtlasRows = 1;
         [Tooltip("Lumps and hollows on the stem and limbs, share of their radius: the stem is not a smooth tube.")]
         [Range(0f, MaxBarkBumps)] public float barkBumps;
 
@@ -148,6 +166,9 @@ namespace Flora
         [Range(0f, 2f)] public float litterReach = DefaultLitterReach;
 
         /// <summary>Throws when a number cannot make a tree, so a typo shows up at once and not as an empty grove.</summary>
+        /// <summary>A separate copy, to change without touching this one.</summary>
+        public TreeShape Copy() => (TreeShape)MemberwiseClone();
+
         public void Validate()
         {
             Require(height >= MinSize, nameof(height), height);
@@ -158,6 +179,7 @@ namespace Flora
             Require(stemRadius >= MinRadius, nameof(stemRadius), stemRadius);
             Require(orders >= 1 && orders <= MaxOrders, nameof(orders), orders);
             Require(children >= 1 && children <= MaxChildren, nameof(children), children);
+            Require(limbs >= 0 && limbs <= MaxChildren, nameof(limbs), limbs);
             Require(forkAtTip >= 0f && forkAtTip <= 1f, nameof(forkAtTip), forkAtTip);
             Require(childLength >= MinSize, nameof(childLength), childLength);
             Require(childAngle >= 0f && childAngle <= MaxAngle, nameof(childAngle), childAngle);
@@ -184,18 +206,28 @@ namespace Flora
             Require(litterLeaves >= 0 && litterLeaves <= MaxLitterLeaves, nameof(litterLeaves), litterLeaves);
             Require(litterTwigs >= 0 && litterTwigs <= MaxLitterTwigs, nameof(litterTwigs), litterTwigs);
             Require(litterReach >= 0f, nameof(litterReach), litterReach);
+            Require(spraysPerCluster >= 0 && spraysPerCluster <= MaxSprays, nameof(spraysPerCluster), spraysPerCluster);
+            Require(spraySize >= MinSize, nameof(spraySize), spraySize);
+            Require(crownTuck >= 0f && crownTuck <= 1f, nameof(crownTuck), crownTuck);
+            Require(sprayAtlasColumns >= 1 && sprayAtlasColumns <= MaxAtlasCells, nameof(sprayAtlasColumns), sprayAtlasColumns);
+            Require(sprayAtlasRows >= 1 && sprayAtlasRows <= MaxAtlasCells, nameof(sprayAtlasRows), sprayAtlasRows);
         }
 
         /// <summary>Where leaf <paramref name="index"/> of the texture is, in texture coordinates; leaves count left to
         /// right, top row first.</summary>
-        public Rect LeafCell(int index)
+        public Rect LeafCell(int index) => Cell(leafAtlasArea, leafAtlasColumns, leafAtlasRows, index);
+
+        /// <summary>Where spray <paramref name="index"/> of the texture is, counted like the leaves.</summary>
+        public Rect SprayCell(int index) => Cell(sprayAtlasArea, sprayAtlasColumns, sprayAtlasRows, index);
+
+        private static Rect Cell(Rect area, int columns, int rows, int index)
         {
-            var cells = leafAtlasColumns * leafAtlasRows;
+            var cells = columns * rows;
             var cell = ((index % cells) + cells) % cells;
-            var width = 1f / leafAtlasColumns;
-            var height = 1f / leafAtlasRows;
-            var row = leafAtlasRows - 1 - cell / leafAtlasColumns;
-            return new Rect(cell % leafAtlasColumns * width, row * height, width, height);
+            var width = area.width / columns;
+            var height = area.height / rows;
+            var row = rows - 1 - cell / columns;
+            return new Rect(area.x + cell % columns * width, area.y + row * height, width, height);
         }
 
         /// <summary>How far from the base a tree of this shape reaches at most, for culling.</summary>

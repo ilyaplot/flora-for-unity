@@ -18,6 +18,7 @@ namespace Flora.Tests
             Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { height = 0f }.Validate);
             Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { forkAtTip = 2f }.Validate);
             Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { leafWidth = 0f }.Validate);
+            Assert.Throws<ArgumentOutOfRangeException>(new TreeShape { limbs = -1 }.Validate);
         }
 
         [Test]
@@ -146,6 +147,83 @@ namespace Flora.Tests
             Assert.That(box.width * 0.5f, Is.GreaterThanOrEqualTo(reach - Tolerance));
             Assert.That(box.yMin, Is.LessThanOrEqualTo(Mathf.Min(0f, bounds.min.y)));
             Assert.That(box.yMax, Is.GreaterThanOrEqualTo(bounds.max.y - Tolerance));
+        }
+
+        [Test]
+        public void TuckedCrownKeepsItsTwigsShorter()
+        {
+            float TwigLength(TreeSkeleton skeleton) => skeleton.Axes.Where(axis => axis.Order >= 2)
+                .Sum(axis => Vector3.Distance(axis.Nodes[0].Position, axis.Nodes[axis.Nodes.Count - 1].Position));
+            var loose = new TreeSkeleton(new TreeShape { crownTuck = 0f }, 2u);
+            var tucked = new TreeSkeleton(new TreeShape { crownTuck = 1f }, 2u);
+            Assert.That(TwigLength(tucked), Is.LessThan(TwigLength(loose)));
+        }
+
+        [Test]
+        public void TuckedCrownKeepsItsLimbsInsideANarrowCrown()
+        {
+            float LimbLength(TreeSkeleton skeleton) => skeleton.Axes.Where(axis => axis.Order == 1)
+                .Sum(axis => Vector3.Distance(axis.Nodes[0].Position, axis.Nodes[axis.Nodes.Count - 1].Position));
+            var loose = new TreeSkeleton(new TreeShape { crownWidth = 0.2f, orders = 1, crownTuck = 0f }, 2u);
+            var tucked = new TreeSkeleton(new TreeShape { crownWidth = 0.2f, orders = 1, crownTuck = 1f }, 2u);
+            Assert.That(LimbLength(tucked), Is.LessThan(LimbLength(loose)));
+        }
+
+        [Test]
+        public void StemGrowsItsOwnNumberOfLimbs()
+        {
+            var many = new TreeSkeleton(new TreeShape { children = 3, limbs = 8, orders = 2 }, 2u);
+            Assert.That(many.Axes.Count(axis => axis.Order == 1), Is.EqualTo(8));
+            Assert.That(many.Axes.Count(axis => axis.Order == 2), Is.EqualTo(8 * 3));
+            var same = new TreeSkeleton(new TreeShape { children = 3, limbs = 0, orders = 1 }, 2u);
+            Assert.That(same.Axes.Count(axis => axis.Order == 1), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void LeafAndSprayCellsLieInTheirOwnPartsOfTheTexture()
+        {
+            var shape = new TreeShape
+            {
+                leafAtlasArea = new Rect(0f, 0f, 0.5f, 1f), leafAtlasColumns = 3, leafAtlasRows = 2,
+                sprayAtlasArea = new Rect(0.5f, 0f, 0.5f, 1f), sprayAtlasColumns = 2, sprayAtlasRows = 2,
+            };
+            var firstLeaf = shape.LeafCell(0);
+            Assert.That(firstLeaf.x, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(firstLeaf.y, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(firstLeaf.width, Is.EqualTo(0.5f / 3f).Within(Tolerance));
+            var lastSpray = shape.SprayCell(3);
+            Assert.That(lastSpray.x, Is.EqualTo(0.75f).Within(Tolerance));
+            Assert.That(lastSpray.y, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(shape.SprayCell(4), Is.EqualTo(shape.SprayCell(0)));
+        }
+
+        [Test]
+        public void SpraysAddTwoTrianglesEachAtEveryLevel()
+        {
+            var bare = new TreeShape();
+            var sprayed = new TreeShape { spraysPerCluster = 2 };
+            var skeleton = new TreeSkeleton(bare, 4u);
+            var details = new[] { new TreeDetail(8, 0f, 1), new TreeDetail(4, 0.045f, 4) };
+            var trianglesPerSpray = 2;
+            foreach (var detail in details)
+            {
+                var plain = new TreeMeshBuilder();
+                plain.AddTree(skeleton, bare, detail, BarkTile);
+                var withSprays = new TreeMeshBuilder();
+                withSprays.AddTree(skeleton, sprayed, detail, BarkTile);
+                var plainLeaves = plain.BuildLeaves("plain");
+                var sprayLeaves = withSprays.BuildLeaves("sprays");
+                try
+                {
+                    var added = (sprayLeaves.GetIndexCount(0) - plainLeaves.GetIndexCount(0)) / 3;
+                    Assert.That(added, Is.EqualTo(skeleton.Clusters.Count * sprayed.spraysPerCluster * trianglesPerSpray));
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(plainLeaves);
+                    UnityEngine.Object.DestroyImmediate(sprayLeaves);
+                }
+            }
         }
 
         private static Vector3[] NodesOf(TreeSkeleton skeleton) =>

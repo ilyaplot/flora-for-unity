@@ -31,6 +31,12 @@ namespace Flora
     /// </summary>
     internal sealed class TreeMeshBuilder
     {
+        // Spray cards: drawn from their own random stream so the single leaves stay where they were.
+        private const uint SpraySalt = 0x9E3779B9u;
+        private const float SprayTilt = 35f;
+        private const float SprayTwist = 40f;
+        private const float SprayLift = 0.5f;
+        private const float SprayBehindStalk = 0.35f;
         private const float FullTurn = 360f;
         private const float BarkOpennessFloor = 0.55f;
         private const float LeafOpennessFloor = 0.3f;
@@ -46,13 +52,6 @@ namespace Flora
         private const int CurvedLeafStep = 1;
         private const float SmallestLeaf = 0.8f;
         private const float LargestLeaf = 1.2f;
-        // Lumps on the stem: two waves round it at different rates, drifting up it.
-        private const float LumpWavesLow = 3f;
-        private const float LumpWavesHigh = 7f;
-        private const float LumpHighShare = 0.4f;
-        private const float LumpDriftLow = 1.3f;
-        private const float LumpDriftHigh = 2.1f;
-
         private readonly TreeMeshPart bark = new TreeMeshPart();
         private readonly TreeMeshPart leaves = new TreeMeshPart();
 
@@ -87,40 +86,26 @@ namespace Flora
 
         private void AddTube(TreeAxis axis, TreeSkeleton skeleton, TreeShape shape, int sides, float barkTileMetres)
         {
-            var foot = TreeRoots.HasFoot(axis, shape);
-            var collar = TreeCollar.HasCollar(axis);
-            var collarReach = collar ? TreeCollar.ReachOf(axis.Nodes, shape) : 0f;
-            var nodes = foot ? TreeRoots.WithFoot(axis.Nodes, shape) : collar ? TreeCollar.WithCollar(axis.Nodes, collarReach) : axis.Nodes;
+            var nodes = TreeBarkRings.NodesOf(axis, shape);
             sides = TreeRoots.SidesOf(axis, shape, sides);
+            var corners = TreeBarkRings.CornersOf(axis, shape, nodes, sides);
             var first = bark.VertexCount;
-            var side = Vector3.Cross(Direction(nodes, 0), Vector3.forward);
-            if (side.sqrMagnitude < Mathf.Epsilon) side = Vector3.right;
-            side.Normalize();
-            var along = 0f;
             var circumference = 2f * Mathf.PI * nodes[0].Radius;
             var repeats = Mathf.Max(1f, Mathf.Round(circumference / barkTileMetres));
+            var ring = sides + 1;
             for (var index = 0; index < nodes.Count; index++)
             {
                 var node = nodes[index];
-                var heading = Direction(nodes, index);
-                // Carry the side round the bend, so the bark does not twist from ring to ring.
-                side = Vector3.ProjectOnPlane(side, heading).normalized;
-                if (index > 0) along += Vector3.Distance(nodes[index - 1].Position, node.Position);
                 var openness = Mathf.Lerp(BarkOpennessFloor, 1f, skeleton.Openness(node.Position));
-                for (var corner = 0; corner <= sides; corner++)
+                for (var corner = 0; corner < ring; corner++)
                 {
-                    var share = corner / (float)sides;
-                    var outward = Quaternion.AngleAxis(share * FullTurn, heading) * side;
-                    var tangent = Vector3.Cross(heading, outward);
-                    var radius = node.Radius * Lumps(shape, axis, share, along);
-                    if (foot) radius *= TreeRoots.Flare(shape, node.Position.y, share);
-                    if (collar) radius *= TreeCollar.Swell(along, collarReach);
-                    bark.Add(node.Position + outward * radius, outward, new Vector4(tangent.x, tangent.y, tangent.z, 1f),
-                        new Vector2(share * repeats, along / barkTileMetres), Wind(axis, node), Vector2.zero, openness);
+                    var point = corners[index * ring + corner];
+                    var tangent = point.Tangent;
+                    bark.Add(point.Position, point.Outward, new Vector4(tangent.x, tangent.y, tangent.z, 1f),
+                        new Vector2(point.Share * repeats, point.Along / barkTileMetres), Wind(axis, node), Vector2.zero, openness);
                 }
             }
 
-            var ring = sides + 1;
             for (var index = 0; index < nodes.Count - 1; index++)
             for (var corner = 0; corner < sides; corner++)
             {
@@ -170,6 +155,32 @@ namespace Flora
                 TreeLeafCards.Add(leaves, stalk, lengthAxis, widthAxis, normal, length, width, shape.LeafCell(cell), wind, leafRandom, openness,
                     shape.leafArch, shape.leafCup, detail.LeafStep <= CurvedLeafStep, 0f);
             }
+
+            AddSprays(cluster, skeleton, shape, seed ^ SpraySalt, wind);
+        }
+
+        // Spray cards face out of the crown, so from outside the crown shows their full face; each is turned a little and
+        // grows from the cluster's twig. They are kept at every detail level: they are the crown's mass for few triangles.
+        private void AddSprays(TreeCluster cluster, TreeSkeleton skeleton, TreeShape shape, uint seed, Vector4 wind)
+        {
+            var random = new FloraRandom(seed);
+            var sprays = shape.sprayAtlasColumns * shape.sprayAtlasRows;
+            for (var spray = 0; spray < shape.spraysPerCluster; spray++)
+            {
+                var stalk = AlongTwig(cluster, random.Range(0f, shape.clusterRadius));
+                var outward = stalk - skeleton.CrownCentre;
+                outward = outward.sqrMagnitude > Mathf.Epsilon ? outward.normalized : Vector3.up;
+                var normal = TreeSkeleton.Turn(outward, random.Range(0f, SprayTilt), random.Range(0f, FullTurn));
+                var along = Vector3.ProjectOnPlane(cluster.Direction + Vector3.up * SprayLift, normal);
+                along = along.sqrMagnitude > Mathf.Epsilon ? along.normalized : Vector3.ProjectOnPlane(Vector3.forward, normal).normalized;
+                var lengthAxis = Quaternion.AngleAxis(random.Range(-SprayTwist, SprayTwist), normal) * along;
+                var widthAxis = Vector3.Cross(lengthAxis, normal);
+                var size = shape.spraySize * random.Range(SmallestLeaf, LargestLeaf);
+                var start = stalk - lengthAxis * (size * SprayBehindStalk);
+                var openness = Mathf.Lerp(LeafOpennessFloor, 1f, skeleton.Openness(start + lengthAxis * (size * Half)));
+                TreeLeafCards.Add(leaves, start, lengthAxis, widthAxis, normal, size, size, shape.SprayCell(random.Index(sprays)), wind,
+                    random.Value(), openness, 0f, 0f, false, 0f);
+            }
         }
 
         // A point on the twig the cluster grows on, this far back from the cluster along the twig itself, so a leaf's
@@ -200,26 +211,7 @@ namespace Flora
             return point;
         }
 
-        // Lumps and hollows on the bark, so a stem or a limb is not a smooth tube.
-        private static float Lumps(TreeShape shape, TreeAxis axis, float turnShare, float along)
-        {
-            if (shape.barkBumps <= 0f) return 1f;
-            var angle = turnShare * FullTurn * Mathf.Deg2Rad;
-            var phase = axis.LimbPhase * FullTurn * Mathf.Deg2Rad;
-            var low = Mathf.Sin(angle * LumpWavesLow + phase + along * LumpDriftLow);
-            var high = Mathf.Sin(angle * LumpWavesHigh - phase * Half - along * LumpDriftHigh);
-            return 1f + shape.barkBumps * Mathf.Lerp(low, high, LumpHighShare);
-        }
-
         private static Vector4 Wind(TreeAxis axis, TreeNode node) =>
             new Vector4(node.LimbDistance, axis.LimbPhase, node.TwigDistance, axis.TwigPhase);
-
-        private static Vector3 Direction(List<TreeNode> nodes, int index)
-        {
-            var from = nodes[Mathf.Max(index - 1, 0)].Position;
-            var to = nodes[Mathf.Min(index + 1, nodes.Count - 1)].Position;
-            var direction = to - from;
-            return direction.sqrMagnitude > Mathf.Epsilon ? direction.normalized : Vector3.up;
-        }
     }
 }

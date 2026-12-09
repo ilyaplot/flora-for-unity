@@ -50,6 +50,10 @@ by every plant type.
 - **One owner for a shared part at a time.** Changes to `Runtime/Common` are agreed with the package's maintainer
   before they are written, so two people do not generalize the same code two ways.
 - **No third-party scans in the package.** Textures come from the user through the material.
+- **Draw box.** The box a component hands to the indirect draw holds every plant it lays out, scattered or placed by
+  hand: Unity skips the whole draw when the box is out of view, and a plant outside it would vanish on screen.
+- **Solid plants follow what is drawn.** A collider is built from the same rings or cards as the mesh, so a walker
+  stops at what they see and never sinks into it.
 - **Irregular.** No two plants side by side are alike and none is a geometric ball: besides a few built variants,
   each plant takes its own lean, lobes and proportions from where it grows, in the vertex stage, and its depth and
   shadow passes shape it the same way. Such numbers are 0 by default.
