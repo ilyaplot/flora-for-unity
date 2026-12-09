@@ -27,6 +27,7 @@ struct BakeVaryings
     float4 tangentWS : TEXCOORD2;
     float2 uv : TEXCOORD3;
     half4 shade : TEXCOORD4;
+    half onGround : TEXCOORD5;
 };
 
 BakeVaryings BakeVertex(BakeAttributes input)
@@ -39,6 +40,7 @@ BakeVaryings BakeVertex(BakeAttributes input)
     output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
     // Fully far: no single-leaf detail, the crown one round shape; the tint of each tree is added when drawn.
     output.shade = half4(input.color.r, 1.0, TREE_BAKE_NEUTRAL_TINT, input.leaf.y);
+    output.onGround = input.color.g;
     return output;
 }
 
@@ -52,6 +54,11 @@ FloraImpostorTexels BakeFragment(BakeVaryings input, FRONT_FACE_TYPE face : FRON
     surfaceInput.crownCentreWS = float3(0, _TreeHeight * _CrownCentreShare, 0);
     surfaceInput.shade = input.shade;
     surfaceInput.patch = 0;
+    // The far picture is the tree alone; litter on the ground is not in it.
+    clip(0.5 - input.onGround);
+    surfaceInput.onGround = 0;
+    // Above the dusty height: the far picture is too small to show the dust at the foot.
+    surfaceInput.footHeight = _DustHeight;
     surfaceInput.frontFace = IS_FRONT_VFACE(face, true, false);
     TreeSurface surface = TreeSurfaceOf(surfaceInput);
 

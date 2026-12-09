@@ -16,6 +16,7 @@ struct DepthAttributes
     float2 limb : TEXCOORD1;
     float2 twig : TEXCOORD2;
     float2 leaf : TEXCOORD3;
+    half4 color : COLOR;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -36,6 +37,7 @@ float3 BentPosition(DepthAttributes input, out float3 normalWS)
     wind.twig = input.twig;
     wind.leaf = input.leaf;
     wind.normalWS = normalWS;
+    wind.onGround = input.color.g;
     return BendTree(wind, TransformObjectToWorld(input.positionOS.xyz), tree);
 }
 

@@ -24,8 +24,8 @@ namespace Flora
         private const float DefaultFlutterSpeed = 9f;
         private const float DefaultPushResponse = 0.8f;
         private const float DefaultPushTrunk = 0.05f;
-        private const float DefaultPushHeight = 4f;
-        private const float DefaultPushHighShare = 0.35f;
+        // Someone walking under a tree touches it up to about their own height; the crown above them stays still.
+        private const float DefaultPushHeight = 1.8f;
         private const float MinLength = 0.01f;
 
         private static readonly int TrunkLeanId = Shader.PropertyToID("_TrunkLean");
@@ -43,7 +43,6 @@ namespace Flora
         private static readonly int PushResponseId = Shader.PropertyToID("_PushResponse");
         private static readonly int PushTrunkId = Shader.PropertyToID("_PushTrunk");
         private static readonly int PushHeightId = Shader.PropertyToID("_PushHeight");
-        private static readonly int PushHighShareId = Shader.PropertyToID("_PushHighShare");
 
         [Header("Stem")]
         [Tooltip("How far the top of the stem leans in a full gust, metres at tree scale 1.")]
@@ -74,10 +73,8 @@ namespace Flora
         [Range(0f, 2f)] public float pushResponse = DefaultPushResponse;
         [Tooltip("Share of a push the stem follows: a stem hardly gives.")]
         [Range(0f, 1f)] public float pushTrunk = DefaultPushTrunk;
-        [Tooltip("A push is felt fully up to this height above the ground, metres, and less above it.")]
+        [Tooltip("A push is felt fully at the ground and fades to nothing at this height above it, metres.")]
         [Min(0f)] public float pushHeight = DefaultPushHeight;
-        [Tooltip("Share of a push still felt high in the crown.")]
-        [Range(0f, 1f)] public float pushHighShare = DefaultPushHighShare;
 
         /// <summary>Hands the numbers to a tree material.</summary>
         public void ApplyTo(Material material)
@@ -98,7 +95,6 @@ namespace Flora
             material.SetFloat(PushResponseId, pushResponse);
             material.SetFloat(PushTrunkId, pushTrunk);
             material.SetFloat(PushHeightId, pushHeight);
-            material.SetFloat(PushHighShareId, pushHighShare);
         }
     }
 }

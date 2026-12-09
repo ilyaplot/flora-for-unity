@@ -18,6 +18,13 @@ Shader "Flora/TreeLeaves"
         _DryColor ("Dry Colour", Color) = (0.45, 0.4, 0.18, 1)
         _PatchFrequency ("Colour Patches Per Meter", Float) = 0.35
         _PatchDry ("Dry Patches", Range(0, 1)) = 0
+        _LitterColor ("Fallen Leaves", Color) = (0.5, 0.36, 0.2, 1)
+        _DustColor ("Ground At The Foot", Color) = (0.62, 0.52, 0.4, 1)
+        _DustHeight ("Dusty Foot Height", Range(0, 2)) = 0.4
+        _DustAmount ("Dusty Foot", Range(0, 1)) = 0.85
+        [HideInInspector] _GroundHeightmap ("Ground Heightmap", 2D) = "black" {}
+        [HideInInspector] _GroundOrigin ("Ground Origin", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _GroundSize ("Ground Size", Vector) = (1, 1, 1, 0)
         _PatchShade ("Shade In Patches (1 - none)", Range(0, 1)) = 1
 
         [Header(Light)]
@@ -49,8 +56,7 @@ Shader "Flora/TreeLeaves"
         _FlutterSpeed ("Leaf Flutter Speed", Float) = 9
         _PushResponse ("Push Response", Range(0, 2)) = 0.8
         _PushTrunk ("Stem Push Share", Range(0, 1)) = 0.05
-        _PushHeight ("Push Felt Up To (m)", Float) = 4
-        _PushHighShare ("Push High Up", Range(0, 1)) = 0.35
+        _PushHeight ("Push Felt Up To (m)", Float) = 1.8
     }
 
     SubShader

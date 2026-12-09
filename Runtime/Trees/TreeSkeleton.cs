@@ -80,6 +80,8 @@ namespace Flora
         private const int BranchSegments = 4;
         private const int TwigSegments = 3;
         private const float MinLimbReach = 0.3f;
+        // Even a drooping branch stops going down this high above the ground, metres.
+        private const float GroundClearance = 1.5f;
 
         private readonly TreeShape shape;
         private FloraRandom random;
@@ -135,7 +137,7 @@ namespace Flora
             for (var segment = 1; segment <= segments; segment++)
             {
                 var bend = new Vector3(random.Range(-1f, 1f), random.Range(-1f, 1f), random.Range(-1f, 1f)) * (shape.crooked * CrookStep);
-                if (axis.Order > 0) heading = (heading + Vector3.up * (shape.rise * CrookStep) + bend).normalized;
+                if (axis.Order > 0) heading = KeepOffGround((heading + Vector3.up * (shape.rise * CrookStep) + bend).normalized, position, step);
                 else heading = (heading + bend * CrookStep).normalized;
                 position += heading * step;
                 if (axis.Order >= 1) limb += step;
@@ -146,6 +148,17 @@ namespace Flora
 
             if (axis.Order < shape.orders) GrowChildren(axis, length);
             else AddClusters(axis, length);
+        }
+
+        // Branches grow up and out, the low ones too. A drooping kind may hang its branches, but never down to the ground.
+        private Vector3 KeepOffGround(Vector3 heading, Vector3 position, float step)
+        {
+            var lowest = shape.rise >= 0f ? 0f : -1f;
+            if (position.y + heading.y * step < GroundClearance) lowest = 0f;
+            if (heading.y >= lowest) return heading;
+            var level = new Vector3(heading.x, 0f, heading.z);
+            if (level.sqrMagnitude < Mathf.Epsilon) return Vector3.up;
+            return (level.normalized + Vector3.up * lowest).normalized;
         }
 
         private void GrowChildren(TreeAxis parent, float parentLength)

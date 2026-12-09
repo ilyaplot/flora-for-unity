@@ -15,6 +15,9 @@ TEXTURE2D(_BaseMap);
 SAMPLER(sampler_BaseMap);
 TEXTURE2D(_BumpMap);
 SAMPLER(sampler_BumpMap);
+// The terrain under the trees, so litter lies on it; FloraTrees sets it.
+TEXTURE2D(_GroundHeightmap);
+SAMPLER(sampler_GroundHeightmap);
 
 CBUFFER_START(UnityPerMaterial)
     float4 _BaseMap_ST;
@@ -59,8 +62,19 @@ CBUFFER_START(UnityPerMaterial)
     float _PushResponse;
     float _PushTrunk;
     float _PushHeight;
-    float _PushHighShare;
+    half4 _LitterColor;
+    half4 _DustColor;
+    half _DustHeight;
+    half _DustAmount;
+    float4 _GroundHeightmap_TexelSize;
+    // xyz - the terrain's corner, w - 1 when there is a terrain
+    float4 _GroundOrigin;
+    // the terrain's size, metres
+    float4 _GroundSize;
 CBUFFER_END
+
+// Unity stores terrain heights in half the range of the heightmap texture.
+#define TREE_TERRAIN_MAX_HEIGHT (32766.0 / 65535.0)
 
 #define TREE_TWO_PI 6.28318530718
 #define TREE_CALM_SHARE 0.35
@@ -77,6 +91,8 @@ struct TreeWindInput
     float2 twig;      // metres along the twig, twig phase
     float2 leaf;      // along the leaf 0..1, leaf random; zero on bark
     float3 normalWS;
+    // 1 on litter lying on the ground, 0 on the tree
+    float onGround;
 };
 
 // 0 near the camera, 1 where the crown is shaded as one shape without single-leaf detail.
@@ -101,8 +117,26 @@ void setup()
 }
 
 // Moves a vertex of the tree with the wind and the pushes, in world space.
+// Height of the terrain under a point, world Y.
+float GroundHeight(float2 positionXZ)
+{
+    float2 share = saturate((positionXZ - _GroundOrigin.xz) / _GroundSize.xz);
+    float2 uv = (share * (_GroundHeightmap_TexelSize.zw - 1.0) + 0.5) * _GroundHeightmap_TexelSize.xy;
+    float height = SAMPLE_TEXTURE2D_LOD(_GroundHeightmap, sampler_GroundHeightmap, uv, 0).r;
+    return _GroundOrigin.y + height / TREE_TERRAIN_MAX_HEIGHT * _GroundSize.y;
+}
+
+// Litter lies on the terrain where it is, as high above it as it was built above the tree's foot.
+float3 LayOnGround(float3 positionWS, float3 positionOS, FloraInstance tree)
+{
+    if (_GroundOrigin.w < 0.5) return positionWS;
+    return float3(positionWS.x, GroundHeight(positionWS.xz) + positionOS.y * tree.scale, positionWS.z);
+}
+
 float3 BendTree(TreeWindInput input, float3 positionWS, FloraInstance tree)
 {
+    // Litter on the ground lies still.
+    if (input.onGround > 0.5) return LayOnGround(positionWS, input.positionOS, tree);
     float time = _Time.y;
     float2 wind = FloraWindDirection();
     float2 side = float2(-wind.y, wind.x);
@@ -131,9 +165,10 @@ float3 BendTree(TreeWindInput input, float3 positionWS, FloraInstance tree)
     float twigSwing = sin(time * _TwigSwaySpeed + input.twig.y * TREE_TWO_PI) * _TwigSway * (TREE_CALM_SHARE + gust) * twigShare;
     offset += (wind + side * TREE_TWIG_SIDE) * twigSwing * tree.scale;
 
-    // A push bends limbs, twigs and leaves; the stem hardly. It is felt most low down, where it happens.
+    // A push bends limbs, twigs and leaves; the stem hardly. Only what is within reach of someone walking under the tree
+    // feels it: the crown above their head moves with the wind alone.
     float aboveGround = positionWS.y - tree.position.y;
-    float pushReach = lerp(_PushHighShare, 1.0, saturate(1.0 - aboveGround / max(_PushHeight, FLORA_MIN_SCALE)));
+    float pushReach = saturate(1.0 - aboveGround / max(_PushHeight, FLORA_MIN_SCALE));
     float2 push = FloraPush(positionWS) * _PushResponse * pushReach;
     offset += push * saturate(trunkBend * _PushTrunk + limbBend + twigShare);
 

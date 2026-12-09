@@ -30,6 +30,9 @@ struct Varyings
     float3 crownCentreWS : TEXCOORD5;
     half fogFactor : TEXCOORD6;
     half patch : TEXCOORD7;
+    half onGround : TEXCOORD8;
+    // metres above the tree's foot
+    half footHeight : TEXCOORD9;
 };
 
 Varyings LitVertex(Attributes input)
@@ -46,6 +49,7 @@ Varyings LitVertex(Attributes input)
     wind.twig = input.twig;
     wind.leaf = input.leaf;
     wind.normalWS = normalWS;
+    wind.onGround = input.color.g;
     positionWS = BendTree(wind, positionWS, tree);
 
     output.positionCS = TransformWorldToHClip(positionWS);
@@ -56,6 +60,8 @@ Varyings LitVertex(Attributes input)
     output.shade = half4(input.color.r, TreeDetailFade(tree.position), tree.tint, input.leaf.y);
     output.crownCentreWS = TreeCrownCentre(tree);
     output.patch = FloraPatchNoise(tree.position.xz, _PatchFrequency);
+    output.onGround = input.color.g;
+    output.footHeight = positionWS.y - tree.position.y;
     output.fogFactor = ComputeFogFactor(output.positionCS.z);
     return output;
 }
@@ -77,7 +83,7 @@ half3 LightTreeSurface(TreeSurface surface, float3 positionWS, float4 positionCS
     settings.specularStrength = _SpecularStrength;
     #if defined(TREE_LEAVES)
         foliage.gloss = 1.0 - fade;
-        foliage.translucency = _TranslucencyColor.rgb * _Translucency;
+        foliage.translucency = _TranslucencyColor.rgb * _Translucency * (1.0 - surface.onGround);
         settings.farSelfShadow = _FarSelfShadow;
     #else
         // Bark is thick and dull, and a far stem is too thin to shade itself.
@@ -98,6 +104,8 @@ half4 LitFragment(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : 
     surfaceInput.crownCentreWS = input.crownCentreWS;
     surfaceInput.shade = input.shade;
     surfaceInput.patch = input.patch;
+    surfaceInput.onGround = input.onGround;
+    surfaceInput.footHeight = input.footHeight;
     surfaceInput.frontFace = IS_FRONT_VFACE(face, true, false);
     TreeSurface surface = TreeSurfaceOf(surfaceInput);
     half3 color = LightTreeSurface(surface, input.positionWS, input.positionCS, input.shade.y);

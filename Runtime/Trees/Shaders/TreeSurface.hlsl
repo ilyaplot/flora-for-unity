@@ -6,6 +6,9 @@
 
 #include "Packages/com.ilyaplot.flora/Runtime/Common/Shaders/FloraFoliageLighting.hlsl"
 
+// The leaf texture's luminance is about half of the litter colour's lightness.
+#define TREE_LITTER_LIGHTNESS 2.0
+
 struct TreeSurfaceInput
 {
     float2 uv;
@@ -16,6 +19,10 @@ struct TreeSurfaceInput
     // x - open to the sky, y - detail fade, z - tree tint, w - leaf random
     half4 shade;
     half patch;
+    // 1 on litter lying on the ground
+    half onGround;
+    // metres above the tree's foot; the bark there is dusty
+    half footHeight;
     bool frontFace;
 };
 
@@ -24,6 +31,7 @@ struct TreeSurface
     half3 albedo;
     half3 normalWS;
     half openness;
+    half onGround;
 };
 
 // Cuts a leaf out of its card. Far away a card covers few pixels and its alpha mips go soft; lifting alpha with the
@@ -52,6 +60,12 @@ TreeSurface TreeSurfaceOf(TreeSurfaceInput input)
         albedo *= 1.0 + (input.shade.w * 2.0 - 1.0) * _LeafLightness * (1.0 - fade);
         if (!input.frontFace) albedo *= _BackColor.rgb;
         albedo = FloraPatchTint(albedo, input.patch, _PatchShade, _DryColor.rgb, _PatchDry);
+        // A fallen leaf has dried: the leaf's own light and dark in the litter colour.
+        albedo = lerp(albedo, _LitterColor.rgb * Luminance(texel.rgb) * TREE_LITTER_LIGHTNESS, input.onGround);
+    #else
+        // The foot of the stem takes the ground's colour, so the stem grows out of the ground without a line.
+        half dust = (1.0 - smoothstep(0.0, _DustHeight, input.footHeight)) * _DustAmount;
+        albedo = lerp(albedo, _DustColor.rgb * Luminance(texel.rgb) * TREE_LITTER_LIGHTNESS, dust);
     #endif
     // Deep inside the crown less sky reaches.
     surface.openness = input.shade.x;
@@ -65,9 +79,10 @@ TreeSurface TreeSurfaceOf(TreeSurfaceInput input)
         // A thin leaf seen from behind shows the same relief turned inside out; far away the crown is one round shape.
         normalWS *= input.frontFace ? 1.0 : -1.0;
         float3 roundNormal = normalize(input.positionWS - input.crownCentreWS);
-        normalWS = normalize(lerp(normalWS, roundNormal, lerp(_NormalSoftening, 1.0, fade)));
+        normalWS = normalize(lerp(normalWS, roundNormal, lerp(_NormalSoftening, 1.0, fade) * (1.0 - input.onGround)));
     #endif
     surface.normalWS = normalWS;
+    surface.onGround = input.onGround;
     return surface;
 }
 

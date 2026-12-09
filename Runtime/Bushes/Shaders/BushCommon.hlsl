@@ -122,6 +122,27 @@ void setup()
     #endif
 }
 
+// Every tuft is built from a few meshes; this makes each of its leaves its own: a little turned about the tuft's axis,
+// longer or shorter, leaning out or standing up. Works in the tuft's own space, before it is placed.
+float3 VaryLeaf(float3 positionOS, inout float3 normalOS, float leafRandom, FloraInstance tuft)
+{
+    float leafSeed = leafRandom * BUSH_LEAF_SEED_SCALE + tuft.tint * BUSH_TUFT_SEED_SCALE;
+    float turn = (FloraHash21(float2(leafSeed, BUSH_TURN_SALT)) - 0.5) * BUSH_LEAF_TURN * _LeafVariation;
+    float lengthScale = 1.0 + (FloraHash21(float2(leafSeed, BUSH_LENGTH_SALT)) - 0.5) * BUSH_LEAF_LENGTH * _LeafVariation;
+    float lean = (FloraHash21(float2(leafSeed, BUSH_LEAN_SALT)) - 0.5) * BUSH_LEAF_LEAN * _LeafVariation
+                 - BushPlace(tuft.position) * BUSH_PLACE_LEAN;
+
+    float cosine = cos(turn);
+    float sine = sin(turn);
+    float2 across = float2(positionOS.x * cosine - positionOS.z * sine, positionOS.x * sine + positionOS.z * cosine);
+    float spreadScale = lengthScale * (1.0 + lean);
+    float heightScale = lengthScale * max(1.0 - lean * BUSH_LEAN_DROP_SHARE, FLORA_MIN_SCALE);
+
+    float2 normalAcross = float2(normalOS.x * cosine - normalOS.z * sine, normalOS.x * sine + normalOS.z * cosine);
+    normalOS = normalize(float3(normalAcross.x / spreadScale, normalOS.y / heightScale, normalAcross.y / spreadScale));
+    return float3(across.x * spreadScale, positionOS.y * heightScale, across.y * spreadScale);
+}
+
 // Where a leaf reads the push: out from the tuft's centre in the leaf's direction. Every vertex of the leaf reads
 // almost the same point, so the leaf leans as a whole, the way it does in the wind, and is not stretched.
 float3 PushAnchor(float3 positionWS, FloraInstance tuft)

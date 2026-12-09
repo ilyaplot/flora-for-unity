@@ -43,6 +43,15 @@ namespace Flora
         private const float MaxAngle = 120f;
         private const float MaxLean = 80f;
         private const float MaxCone = 360f;
+        private const float DefaultRootHeight = 1f;
+        private const float DefaultLitterReach = 0.9f;
+        private const float MaxRootFlare = 3f;
+        private const int MaxRoots = 12;
+        private const int MaxLitterLeaves = 4000;
+        private const int MaxLitterTwigs = 400;
+        private const int MaxAtlasCells = 8;
+        private const float MaxBarkBumps = 0.5f;
+        private const float MaxLeafBend = 1f;
 
         [Tooltip("Height of the tallest stem's top, metres, before branches spread it.")]
         [Min(MinSize)] public float height = DefaultHeight;
@@ -113,6 +122,31 @@ namespace Flora
         [Tooltip("Around the axis tip, how wide the leaves spread, degrees: 360 a ball, 120 a tuft pointing on.")]
         [Range(0f, MaxCone)] public float clusterCone = DefaultClusterCone;
 
+        [Tooltip("The leaf texture holds this many leaves across; each leaf card shows one of them.")]
+        [Range(1, MaxAtlasCells)] public int leafAtlasColumns = 1;
+        [Tooltip("The leaf texture holds this many leaves up.")]
+        [Range(1, MaxAtlasCells)] public int leafAtlasRows = 1;
+        [Tooltip("How much a leaf curves back along its midrib, share of its length; a curved leaf is never seen as a line.")]
+        [Range(0f, MaxLeafBend)] public float leafArch;
+        [Tooltip("How much a leaf's sides rise into a cup across the midrib, share of its width.")]
+        [Range(0f, MaxLeafBend)] public float leafCup;
+        [Tooltip("Lumps and hollows on the stem and limbs, share of their radius: the stem is not a smooth tube.")]
+        [Range(0f, MaxBarkBumps)] public float barkBumps;
+
+        [Header("Ground")]
+        [Tooltip("How much wider each stem is where it meets the ground, share of its radius: the tree grows out of the ground instead of standing on it.")]
+        [Range(0f, MaxRootFlare)] public float rootFlare;
+        [Tooltip("Roots spreading from the stem's foot as ridges; 0 makes the foot round.")]
+        [Range(0, MaxRoots)] public int roots;
+        [Tooltip("The foot widens below this height, metres.")]
+        [Min(MinSize)] public float rootHeight = DefaultRootHeight;
+        [Tooltip("Fallen leaves lying on the ground under the crown.")]
+        [Range(0, MaxLitterLeaves)] public int litterLeaves;
+        [Tooltip("Fallen twigs lying on the ground under the crown.")]
+        [Range(0, MaxLitterTwigs)] public int litterTwigs;
+        [Tooltip("Litter lies out to this share of the crown's radius.")]
+        [Range(0f, 2f)] public float litterReach = DefaultLitterReach;
+
         /// <summary>Throws when a number cannot make a tree, so a typo shows up at once and not as an empty grove.</summary>
         public void Validate()
         {
@@ -139,6 +173,29 @@ namespace Flora
             Require(leafWidth > 0f, nameof(leafWidth), leafWidth);
             Require(leafFacing >= 0f && leafFacing <= 1f, nameof(leafFacing), leafFacing);
             Require(clusterCone >= 0f && clusterCone <= MaxCone, nameof(clusterCone), clusterCone);
+            Require(leafAtlasColumns >= 1 && leafAtlasColumns <= MaxAtlasCells, nameof(leafAtlasColumns), leafAtlasColumns);
+            Require(leafAtlasRows >= 1 && leafAtlasRows <= MaxAtlasCells, nameof(leafAtlasRows), leafAtlasRows);
+            Require(leafArch >= 0f && leafArch <= MaxLeafBend, nameof(leafArch), leafArch);
+            Require(leafCup >= 0f && leafCup <= MaxLeafBend, nameof(leafCup), leafCup);
+            Require(barkBumps >= 0f && barkBumps <= MaxBarkBumps, nameof(barkBumps), barkBumps);
+            Require(rootFlare >= 0f && rootFlare <= MaxRootFlare, nameof(rootFlare), rootFlare);
+            Require(roots >= 0 && roots <= MaxRoots, nameof(roots), roots);
+            Require(rootHeight >= MinSize, nameof(rootHeight), rootHeight);
+            Require(litterLeaves >= 0 && litterLeaves <= MaxLitterLeaves, nameof(litterLeaves), litterLeaves);
+            Require(litterTwigs >= 0 && litterTwigs <= MaxLitterTwigs, nameof(litterTwigs), litterTwigs);
+            Require(litterReach >= 0f, nameof(litterReach), litterReach);
+        }
+
+        /// <summary>Where leaf <paramref name="index"/> of the texture is, in texture coordinates; leaves count left to
+        /// right, top row first.</summary>
+        public Rect LeafCell(int index)
+        {
+            var cells = leafAtlasColumns * leafAtlasRows;
+            var cell = ((index % cells) + cells) % cells;
+            var width = 1f / leafAtlasColumns;
+            var height = 1f / leafAtlasRows;
+            var row = leafAtlasRows - 1 - cell / leafAtlasColumns;
+            return new Rect(cell % leafAtlasColumns * width, row * height, width, height);
         }
 
         /// <summary>How far from the base a tree of this shape reaches at most, for culling.</summary>

@@ -19,9 +19,9 @@ namespace Flora
         private const uint DefaultSeed = 11u;
         private const float DefaultAreaSize = 1f;
         private const float DefaultBarkTile = 1.2f;
-        private const float DefaultFineDistance = 30f;
-        private const float DefaultMediumDistance = 70f;
-        private const float DefaultCoarseDistance = 140f;
+        private const float DefaultFineDistance = 15f;
+        private const float DefaultMediumDistance = 40f;
+        private const float DefaultCoarseDistance = 110f;
         private const float DefaultMaxDistance = 300f;
         private const float DefaultFadeDistance = 30f;
         private const float DefaultShadowMargin = 15f;
@@ -37,6 +37,9 @@ namespace Flora
 
         private static readonly int TreeHeightId = Shader.PropertyToID("_TreeHeight");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int GroundHeightmapId = Shader.PropertyToID("_GroundHeightmap");
+        private static readonly int GroundOriginId = Shader.PropertyToID("_GroundOrigin");
+        private static readonly int GroundSizeId = Shader.PropertyToID("_GroundSize");
 
         private static readonly TreeDetail[] Details =
         {
@@ -49,6 +52,8 @@ namespace Flora
         [SerializeField] private TreeMotion motion = new TreeMotion();
         [Tooltip("How the trees stand: a grove is one group with wide spacing, a thicket several small groups.")]
         [SerializeField] private FloraScatterSettings scatter = new FloraScatterSettings();
+        [Tooltip("Stems block whoever walks or jumps into them: a capsule round each stem up to its top. Off for bushes.")]
+        [SerializeField] private bool solidStems = true;
         [Tooltip("Differently grown trees of this kind; each tree in the grove is one of them, turned and scaled.")]
         [SerializeField, Range(1, 8)] private int variants = DefaultVariants;
         [SerializeField] private uint seed = DefaultSeed;
@@ -93,44 +98,55 @@ namespace Flora
         private Material impostorMaterial;
         private Bounds drawBounds;
         private bool dirty = true;
+        private bool laidOut;
+        private readonly List<TreeSkeleton> skeletons = new List<TreeSkeleton>();
+        private readonly TreeColliders colliders = new TreeColliders();
 
         public TreeShape Shape => shape;
         public TreeMotion Motion => motion;
         public FloraScatterSettings Scatter => scatter;
-        public IReadOnlyList<FloraInstance> Trees => trees;
+        /// <summary>Where the trees stand; laid out on first use, so an editor script can read it before the first frame.</summary>
+        public IReadOnlyList<FloraInstance> Trees
+        {
+            get
+            {
+                EnsureLaidOut();
+                return trees;
+            }
+        }
 
         public Material BarkMaterial
         {
             get => barkMaterial;
-            set { barkMaterial = value; dirty = true; }
+            set { barkMaterial = value; MarkDirty(); }
         }
 
         public Material LeafMaterial
         {
             get => leafMaterial;
-            set { leafMaterial = value; dirty = true; }
+            set { leafMaterial = value; MarkDirty(); }
         }
 
         public Terrain Terrain
         {
             get => terrain;
-            set { terrain = value; dirty = true; }
+            set { terrain = value; MarkDirty(); }
         }
 
         public float AreaSize
         {
             get => areaSize;
-            set { areaSize = Mathf.Max(1f, value); dirty = true; }
+            set { areaSize = Mathf.Max(1f, value); MarkDirty(); }
         }
 
         public float BarkTile
         {
             get => barkTile;
-            set { barkTile = Mathf.Max(0.05f, value); dirty = true; }
+            set { barkTile = Mathf.Max(0.05f, value); MarkDirty(); }
         }
 
         /// <summary>Grow and lay out the trees again, for example after the shape or the scatter changed.</summary>
-        public void Rebuild() => dirty = true;
+        public void Rebuild() => MarkDirty();
 
         private void Reset()
         {
@@ -139,9 +155,9 @@ namespace Flora
 #endif
         }
 
-        private void OnValidate() => dirty = true;
+        private void OnValidate() => MarkDirty();
 
-        private void OnEnable() => dirty = true;
+        private void OnEnable() => MarkDirty();
 
         private void OnDisable() => Release();
 
@@ -157,12 +173,36 @@ namespace Flora
             gpu.Draw(camera, settings, drawMaterials, drawBounds, gameObject.layer);
         }
 
+        private void MarkDirty()
+        {
+            dirty = true;
+            laidOut = false;
+        }
+
+        // Grows the variants and stands the trees, each turned so that no branch reaches into the ground.
+        private void EnsureLaidOut()
+        {
+            if (laidOut) return;
+            laidOut = true;
+            shape.Validate();
+            skeletons.Clear();
+            for (var variant = 0; variant < variants; variant++)
+                skeletons.Add(new TreeSkeleton(shape, seed + (uint)(variant + 1) * VariantSeedStep));
+            trees.Clear();
+            foreach (var tree in FloraScatter.Scatter(Area(), scatter, variants, seed, HeightAt, _ => 1f))
+                if (TreeGroundCheck.TryClear(tree, skeletons[(int)tree.Variant], shape, HeightAt, out var cleared))
+                    trees.Add(cleared);
+            trees.Sort((first, second) => first.Variant.CompareTo(second.Variant));
+        }
+
         private void PrepareMaterials()
         {
             barkMaterial.SetFloat(TreeHeightId, shape.height);
             leafMaterial.SetFloat(TreeHeightId, shape.height);
             motion.ApplyTo(barkMaterial);
             motion.ApplyTo(leafMaterial);
+            ApplyGround(barkMaterial);
+            ApplyGround(leafMaterial);
             drawMaterials.Clear();
             drawMaterials.Add(barkMaterial);
             drawMaterials.Add(leafMaterial);
@@ -177,20 +217,16 @@ namespace Flora
         {
             if (!dirty) return;
             dirty = false;
-            shape.Validate();
-            var laidOut = FloraScatter.Scatter(Area(), scatter, variants, seed, HeightAt, _ => 1f);
-            laidOut.Sort((first, second) => first.Variant.CompareTo(second.Variant));
+            EnsureLaidOut();
             Release();
-            trees.Clear();
-            trees.AddRange(laidOut);
+            if (solidStems && Application.isPlaying) colliders.Build(transform, trees, skeletons, shape);
             drawBounds = DrawBounds();
             if (trees.Count == 0 || cullCompute == null || !SystemInfo.supportsComputeShaders) return;
 
             var builder = new TreeMeshBuilder();
             for (var variant = 0; variant < variants; variant++)
             {
-                var skeleton = new TreeSkeleton(shape, seed + (uint)(variant + 1) * VariantSeedStep);
-                foreach (var detail in Details) builder.AddTree(skeleton, shape, detail, barkTile);
+                foreach (var detail in Details) builder.AddTree(skeletons[variant], shape, detail, barkTile);
                 builder.AddEmptyLevel();
             }
 
@@ -217,6 +253,22 @@ namespace Flora
             impostorMaterial = new Material(shader) { enableInstancing = true, hideFlags = HideFlags.HideAndDontSave };
         }
 
+        // Litter lies on the terrain: the shaders read its heights.
+        private void ApplyGround(Material material)
+        {
+            var heights = terrain != null && terrain.terrainData != null ? terrain.terrainData.heightmapTexture : null;
+            if (heights == null)
+            {
+                material.SetVector(GroundOriginId, Vector4.zero);
+                return;
+            }
+
+            var origin = terrain.GetPosition();
+            material.SetTexture(GroundHeightmapId, heights);
+            material.SetVector(GroundOriginId, new Vector4(origin.x, origin.y, origin.z, 1f));
+            material.SetVector(GroundSizeId, terrain.terrainData.size);
+        }
+
         private Rect Area()
         {
             var centre = transform.position;
@@ -239,6 +291,7 @@ namespace Flora
 
         private void Release()
         {
+            colliders.Clear();
             gpu?.Dispose();
             impostor?.Dispose();
             gpu = null;
