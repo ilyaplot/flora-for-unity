@@ -31,7 +31,9 @@ by every plant type.
 2. **Builder**: builds the mesh from the shape once, at build time (`BushMeshBuilder`, `BushLeafLayout`). Anything
    that can be worked out once — layout, separation, checks — is worked out here, not per frame.
 3. **Component**: places and draws the plants through the shared placement and culling (`FloraBushes`,
-   `FloraTrees`), and far away through the shared far pictures if the type needs them (`FloraTrees`).
+   `FloraTrees`), and far away through the shared far pictures if the type needs them (`FloraTrees`). A type for a
+   few dozen large plants may use Unity's own `LODGroup` instead (`FloraCacti`); it moves onto the shared culling
+   before anyone scatters hundreds of it.
 4. **Shader** `Flora/<Type>`: the surface only — colour, normal, gloss, translucency — and the vertex motion from the
    shared wind and pushes. It lights the surface with `FloraLightFoliage`, fades detail with `FloraDetailFade` and
    casts shadows with `FloraFoliageDepth.hlsl`.
