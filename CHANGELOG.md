@@ -18,8 +18,10 @@
 
 ### Fixed
 - Trees no longer vanish when looked at from some places: the draw box of `FloraTrees` holds every tree laid out, planted ones too, instead of the scatter area round the object.
+- Trees keep their shadows when they are out of view: `FloraTrees` has a Shadow Layer (on by default), a cheap unseen copy of every tree at the coarsest detail level that casts the shadow instead of the tree. Before, a tree further than the shadow margin outside the view lost its shadow, which a low sun makes many times longer than the margin.
 
 ### Changed
+- Plants out of view cost almost nothing: `FloraTrees` and `FloraBushes` no longer send the draws that cannot hold a plant this frame (a detail level nobody stands at, a variant behind the camera), and skip their culling pass when none can. `GrassRenderer` skips its culling pass and its draws when the whole patch is beyond the draw distance or out of view. Unchanged on screen: a test scene with 17 groves went from 487 plant draws a frame to about 23.
 - Laying out a tuft is faster: the crossing check skips the parts of two leaves whose boxes do not overlap, and the variants are laid out in parallel.
 - Placement, GPU culling and detail levels moved from `Bushes` to `Runtime/Common` for every plant type, unchanged on screen: `BushInstance`, `BushScatter`, `BushScatterSettings` and `BushGrid` are now `FloraInstance`, `FloraScatter`, `FloraScatterSettings` and `FloraGrid`; `BushCull.compute` is `Runtime/Common/Shaders/FloraCull.compute` (same GUID). The renderer draws several parts of a plant (bark, leaves, far picture) from one culling pass.
 
