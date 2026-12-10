@@ -78,8 +78,10 @@ namespace Flora
         [SerializeField, Min(0.01f)] private float fadeDistance = DefaultFadeDistance;
         [Tooltip("Trees this far outside the view still draw, so their shadows do not vanish at the screen edge.")]
         [SerializeField, Min(0f)] private float shadowMargin = DefaultShadowMargin;
-        [Tooltip("How many detail levels cast shadows, from the finest.")]
+        [Tooltip("How many detail levels cast shadows, from the finest. Not used with a shadow layer.")]
         [SerializeField, Range(0, DetailLevels)] private int shadowLevels = DefaultShadowLevels;
+        [Tooltip("A cheap unseen copy of every tree casts its shadow instead of the tree, so a tree out of view keeps its shadow in it.")]
+        [SerializeField] private bool shadowLayer = true;
 
         [Header("Far Pictures")]
         [Tooltip("Beyond the coarse distance each tree is a flat picture; empty finds Flora/Impostor.")]
@@ -186,11 +188,18 @@ namespace Flora
             EnsureBuilt();
             var camera = viewer != null ? viewer : Camera.main;
             if (gpu == null || camera == null || barkMaterial == null || leafMaterial == null) return;
-            PrepareMaterials();
             var crownReach = Mathf.Max(shape.height * Half, shape.height * shape.crownWidth * Half) + shape.clusterRadius;
-            var settings = new FloraDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
-                shadowLevels, crownReach, shape.height * Half);
-            gpu.Draw(camera, settings, drawMaterials, drawBounds, gameObject.layer);
+            // With a shadow layer the trees themselves cast nothing, and none is kept outside the view for its shadow.
+            var settings = new FloraDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance,
+                shadowLayer ? 0f : shadowMargin, shadowLayer ? 0 : shadowLevels, crownReach, shape.height * Half);
+            var shadowRange = shadowLayer ? FloraShadowReach.InScene(drawBounds.size.y) : 0f;
+            var seen = gpu.CanSee(camera, settings);
+            var casting = shadowLayer && gpu.CastsShadows(camera, shadowRange);
+            // Trees out of view or too far draw nothing: their materials can wait.
+            if (!seen && !casting) return;
+            PrepareMaterials();
+            if (seen) gpu.Draw(camera, settings, drawMaterials, drawBounds, gameObject.layer);
+            if (casting) gpu.DrawShadowLayer(camera, shadowRange, settings, drawMaterials, drawBounds, gameObject.layer);
         }
 
         private void MarkDirty()
@@ -257,7 +266,9 @@ namespace Flora
             var parts = new List<Mesh> { barkMesh, leafMesh };
             BakeImpostor(parts);
             if (impostor != null) parts.Add(impostor.Cards);
-            gpu = new FloraGpuRenderer(parts, cullCompute, trees, variants, DetailLevels);
+            // The shadow layer is the coarsest mesh: its outline is the tree's, and it is the cheapest to draw.
+            gpu = new FloraGpuRenderer(parts, cullCompute, trees, variants, DetailLevels,
+                shadowLayer ? Details.Length - 1 : FloraGpuRenderer.NoShadowLayer);
         }
 
         // Beyond the coarse distance each tree is its far picture; without the shader or materials far trees are not drawn.

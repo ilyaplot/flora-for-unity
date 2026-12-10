@@ -59,6 +59,8 @@ With `solidStems` on (the default) a stem's collider follows what you see (`Tree
 
 Both shaders light their surface with the shared foliage lighting: wrapped sun, soft shadows, sky light, a small highlight on leaves and light through them. Inside the crown the sky light is weaker and the colour darker (`_InnerShade`, `_ShadeColor`); far away the crown is shaded as one round shape (`_NormalSoftening`, `_CrownCentreShare`).
 
+Shadows come from a shadow layer (`Shadow Layer`, on by default): every tree within reach of the camera is drawn once more at the coarsest detail level, unseen, only into the shadow maps, and the trees you see cast none themselves. The layer does not follow the view, so a tree behind the camera keeps its shadow in the picture; the reach is the shadow distance plus the length of the tree's shadow under the scene's sun. With the layer off the first `Shadow Levels` detail levels cast shadows, and a tree further than `Shadow Margin` outside the view loses its shadow.
+
 ## Making a new species
 
 1. Add a `FloraTrees` to a GameObject, set its Terrain and the bark and leaf materials (`Flora/TreeBark`, `Flora/TreeLeaves`) with your textures. A leaf texture is a cut-out with alpha.

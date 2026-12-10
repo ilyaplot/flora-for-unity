@@ -522,14 +522,18 @@ public class GrassRenderer : MonoBehaviour
         Camera cullingCamera = ActiveCamera;
         if (cullingCamera == null) return;
 
+        // Get frustum planes
+        GeometryUtility.CalculateFrustumPlanes(cullingCamera, cameraFrustumPlanes);
+
+        // A patch too far away or out of view has no blade to draw: skip its culling pass and its draws.
+        if (!PatchBox().CanBeDrawn(cullingCamera.transform.position, cameraFrustumPlanes, maxDrawDistance)) return;
+
         // 1. Frustum Culling
         // Reset counters
         culledGrassBufferLOD0.SetCounterValue(0);
         culledGrassBufferLOD1.SetCounterValue(0);
         culledGrassBufferLOD2.SetCounterValue(0);
 
-        // Get frustum planes
-        GeometryUtility.CalculateFrustumPlanes(cullingCamera, cameraFrustumPlanes);
         for (int i = 0; i < 6; i++)
         {
             Vector3 normal = cameraFrustumPlanes[i].normal;
@@ -673,6 +677,26 @@ public class GrassRenderer : MonoBehaviour
             0,
             null
         );
+    }
+
+    // Where the placing shader can put a blade: the square, the jitter of one grid cell, the clump offset, and the
+    // ground anywhere between the object's height and the terrain's range.
+    private GrassPatchBox PatchBox()
+    {
+        Vector3 centre = transform.position;
+        float lowestGround = centre.y;
+        float highestGround = centre.y;
+        if (terrain != null && terrain.terrainData != null)
+        {
+            float terrainBase = terrain.transform.position.y;
+            lowestGround = Mathf.Min(lowestGround, terrainBase);
+            highestGround = Mathf.Max(highestGround, terrainBase + terrain.terrainData.size.y);
+        }
+
+        float cellSize = terrainSize / BladesPerRow(grassCount);
+        // The height factor scales a blade's height and is 1 at most unless set higher on purpose.
+        float tallestBlade = Mathf.Max(minGrassHeight, maxGrassHeight) * Mathf.Max(1f, heightFactor);
+        return new GrassPatchBox(centre, terrainSize, cellSize + Mathf.Abs(clumpStrength), lowestGround, highestGround, tallestBlade);
     }
 
     /// <summary>

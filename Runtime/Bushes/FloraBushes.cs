@@ -155,10 +155,12 @@ namespace Flora
             EnsureBuilt();
             var camera = viewer != null ? viewer : Camera.main;
             if (gpu == null || camera == null || material == null) return;
-            material.SetFloat(TuftHeightId, shape.height);
-            material.SetFloat(LeafCountId, shape.PlannedLeaves);
             var settings = new FloraDrawSettings(fineDistance, mediumDistance, coarseDistance, maxDistance, fadeDistance, shadowMargin,
                 shadowLevels, shape.BoundingRadius, shape.height * TuftMiddleShare);
+            // Tufts out of view or too far draw nothing: the material can wait.
+            if (!gpu.CanSee(camera, settings)) return;
+            material.SetFloat(TuftHeightId, shape.height);
+            material.SetFloat(LeafCountId, shape.PlannedLeaves);
             drawMaterials[0] = material;
             gpu.Draw(camera, settings, drawMaterials, drawBounds, gameObject.layer);
         }
