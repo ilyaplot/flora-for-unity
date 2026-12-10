@@ -26,13 +26,9 @@ namespace Flora
         // A seedling has only a couple of shoots; it gets all a young tree's shoots by this age, years.
         private const float AllShootsAt = 3f;
         private const int SeedlingLeaves = 3;
-        // A crown without spray cards carries this many times more single leaves, so a young crown is not bare.
-        private const float SingleLeafBoost = 2f;
         // A young crown's clusters are as much smaller as the tree is, down to this share of the kind's.
         private const float ClusterShrinkPerHeight = 2f;
 
-        private const float OldCrownWiden = 0.2f;
-        private const float OldMoreLimbs = 0.6f;
         // An old stem goes on thickening long after the tree stops growing taller.
         private const float OldStemSwell = 0.6f;
         // A grown crown fills in from its middle years with spray cards, and its twigs keep inside the dome. Not more twigs
@@ -56,6 +52,7 @@ namespace Flora
             var shape = adult.Copy();
             var youth = Youth(growth, age);
             var old = OldAge(growth, age);
+            var full = FullCrown(growth, age);
             var tall = growth.HeightShare(age);
 
             shape.height = Mathf.Max(MinSize, adult.height * tall);
@@ -65,28 +62,34 @@ namespace Flora
             shape.children = Mathf.Max(1, Mathf.RoundToInt(shoots));
             // An old crown is wide: more limbs off the stem fill it, so no limb stands out of the dome alone.
             var limbs = adult.limbs > 0 ? adult.limbs : shape.children;
-            shape.limbs = Mathf.Min(adult.limbs > 0 ? TreeShape.MaxLimbs : TreeShape.MaxChildren, Mathf.RoundToInt(limbs * (1f + OldMoreLimbs * old)));
+            shape.limbs = Mathf.Min(adult.limbs > 0 ? TreeShape.MaxLimbs : TreeShape.MaxChildren, Mathf.RoundToInt(limbs * (1f + growth.oldMoreLimbs * old)));
             shape.stemShare = Mathf.Lerp(adult.stemShare, Mathf.Max(adult.stemShare, YoungStemShare), youth);
             shape.childStart = Mathf.Lerp(adult.childStart, YoungChildStart, youth) * (1f - growth.oldCrownBaseDrop * old);
             shape.childAngle = Mathf.Lerp(adult.childAngle, growth.youngChildAngle, youth) + OldChildAngle * old;
-            shape.crownWidth = Mathf.Lerp(adult.crownWidth, growth.youngCrownWidth, youth) * (1f + OldCrownWiden * old);
+            shape.crownWidth = Mathf.Lerp(adult.crownWidth, growth.youngCrownWidth, youth) * (1f + growth.oldCrownWiden * old);
             shape.rise = Mathf.Lerp(adult.rise, growth.youngRise, youth);
             shape.crooked = Mathf.Clamp01(adult.crooked * Mathf.Lerp(1f, YoungStraightness, youth) + OldCrooked * old);
             shape.stemLean = adult.stemLean * (1f - youth);
 
             shape.leavesPerCluster = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(adult.leavesPerCluster, SeedlingLeaves, youth * youth)));
-            shape.leafyShare = Mathf.Lerp(adult.leafyShare, Mathf.Max(adult.leafyShare, YoungLeafyShare), youth);
+            var youngLeafy = Mathf.Lerp(adult.leafyShare, Mathf.Max(adult.leafyShare, YoungLeafyShare), youth);
+            shape.leafyShare = growth.fullCrownLeafyShare > 0f
+                ? Mathf.Lerp(youngLeafy, Mathf.Max(adult.leafyShare, growth.fullCrownLeafyShare), full)
+                : youngLeafy;
             // A seedling's few leaves are flat and show their lobes; a crown's leaves fold and droop.
             var flat = youth * youth;
             shape.leafArch = adult.leafArch * (1f - flat);
             shape.leafCup = adult.leafCup * (1f - flat);
             var sprays = Mathf.SmoothStep(0f, 1f, (age / growth.shapeAge - SpraysFrom) / (SpraysFull - SpraysFrom));
             // A crown taller than the kind's has as much more surface, but its sprays are not bigger: more of them keep it as dense.
-            var surface = Mathf.Max(1f, tall * tall);
+            var surface = growth.moreSpraysOnTallTrees ? Mathf.Max(1f, tall * tall) : 1f;
             shape.spraysPerCluster = Mathf.Min(TreeShape.MaxSprays, Mathf.RoundToInt(adult.spraysPerCluster * sprays * surface));
-            shape.crownTuck = Mathf.Max(adult.crownTuck, sprays);
+            shape.crownTuck = growth.spraysTuckCrown ? Mathf.Max(adult.crownTuck, sprays) : adult.crownTuck;
+            var leafShare = Mathf.Lerp(1f, growth.seedlingLeafShare, youth * youth) * (1f + growth.fullCrownLeafSize * full);
+            shape.leafLength = adult.leafLength * leafShare;
+            shape.leafWidth = adult.leafWidth * leafShare;
             var bare = adult.spraysPerCluster > 0 ? 1f - sprays : 0f;
-            shape.leavesPerCluster = Mathf.Max(1, Mathf.RoundToInt(shape.leavesPerCluster * (1f + SingleLeafBoost * (1f - youth * youth) * bare)));
+            shape.leavesPerCluster = Mathf.Max(1, Mathf.RoundToInt(shape.leavesPerCluster * (1f + growth.youngLeafBoost * (1f - youth * youth) * bare)));
             shape.clusterRadius = Mathf.Max(MinSize, adult.clusterRadius * Mathf.Min(1f, tall * ClusterShrinkPerHeight));
 
             var grownUp = 1f - youth;
