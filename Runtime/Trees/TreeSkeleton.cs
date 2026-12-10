@@ -201,7 +201,8 @@ namespace Flora
 
             // A limb reaches out towards the crown's surface; a tucked crown's limb never past it.
             var reach = DistanceToCrown(start, direction);
-            var limb = Mathf.Max(reach * shape.childLength * shorter, shape.height * MinLimbReach * shape.childLength);
+            var share = shape.limbReach > 0f ? shape.limbReach : shape.childLength;
+            var limb = Mathf.Max(reach * share * shorter, shape.height * MinLimbReach * share);
             return Mathf.Lerp(limb, Mathf.Min(limb, Mathf.Max(reach, limb * ShortestTucked)), shape.crownTuck);
         }
 

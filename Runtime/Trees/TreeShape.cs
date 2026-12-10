@@ -41,6 +41,9 @@ namespace Flora
         private const int MaxStems = 12;
         private const int MaxOrders = 4;
         internal const int MaxChildren = 12;
+        // A tall conifer carries far more limbs along its leader than a branch carries twigs.
+        internal const int MaxLimbs = 48;
+        private const float MaxLimbReach = 1.5f;
         private const int MaxLeavesPerCluster = 64;
         private const float MaxAngle = 120f;
         private const float MaxLean = 80f;
@@ -80,7 +83,10 @@ namespace Flora
         [Range(1, MaxChildren)] public int children = DefaultChildren;
 
         [Tooltip("Limbs off the stem, if not as many as children; 0 grows children limbs.")]
-        [Range(0, MaxChildren)] public int limbs;
+        [Range(0, MaxLimbs)] public int limbs;
+
+        [Tooltip("How far a limb reaches towards the crown's outline, share of the way; 0 uses the child length. A conifer's limbs reach the outline while their branches stay short.")]
+        [Range(0f, MaxLimbReach)] public float limbReach;
 
         [Tooltip("Children only at the axis tip (1) - a fork, as in a Joshua tree; 0 - spread along the whole axis.")]
         [Range(0f, 1f)] public float forkAtTip;
@@ -179,7 +185,8 @@ namespace Flora
             Require(stemRadius >= MinRadius, nameof(stemRadius), stemRadius);
             Require(orders >= 1 && orders <= MaxOrders, nameof(orders), orders);
             Require(children >= 1 && children <= MaxChildren, nameof(children), children);
-            Require(limbs >= 0 && limbs <= MaxChildren, nameof(limbs), limbs);
+            Require(limbs >= 0 && limbs <= MaxLimbs, nameof(limbs), limbs);
+            Require(limbReach >= 0f && limbReach <= MaxLimbReach, nameof(limbReach), limbReach);
             Require(forkAtTip >= 0f && forkAtTip <= 1f, nameof(forkAtTip), forkAtTip);
             Require(childLength >= MinSize, nameof(childLength), childLength);
             Require(childAngle >= 0f && childAngle <= MaxAngle, nameof(childAngle), childAngle);

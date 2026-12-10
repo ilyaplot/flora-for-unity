@@ -21,9 +21,6 @@ namespace Flora
         private const float YoungChildStart = 0.1f;
         // A young shoot is leafy along most of its length, but not down at the ground.
         private const float YoungLeafyShare = 0.8f;
-        private const float YoungChildAngle = 40f;
-        private const float YoungCrownWidth = 0.7f;
-        private const float YoungRise = 0.4f;
         private const float YoungStraightness = 0.4f;
         private const int YoungChildren = 7;
         // A seedling has only a couple of shoots; it gets all a young tree's shoots by this age, years.
@@ -38,8 +35,6 @@ namespace Flora
         private const float OldMoreLimbs = 0.6f;
         // An old stem goes on thickening long after the tree stops growing taller.
         private const float OldStemSwell = 0.6f;
-        // An old crown is a dome down to low limbs: limbs start lower and the crown is fuller.
-        private const float OldChildStartDrop = 0.4f;
         // A grown crown fills in from its middle years with spray cards, and its twigs keep inside the dome. Not more twigs
         // or more leaves to a cluster: an old crown would cost several times the triangles.
         private const float FullCrownFrom = 0.5f;
@@ -70,12 +65,12 @@ namespace Flora
             shape.children = Mathf.Max(1, Mathf.RoundToInt(shoots));
             // An old crown is wide: more limbs off the stem fill it, so no limb stands out of the dome alone.
             var limbs = adult.limbs > 0 ? adult.limbs : shape.children;
-            shape.limbs = Mathf.Min(TreeShape.MaxChildren, Mathf.RoundToInt(limbs * (1f + OldMoreLimbs * old)));
+            shape.limbs = Mathf.Min(adult.limbs > 0 ? TreeShape.MaxLimbs : TreeShape.MaxChildren, Mathf.RoundToInt(limbs * (1f + OldMoreLimbs * old)));
             shape.stemShare = Mathf.Lerp(adult.stemShare, Mathf.Max(adult.stemShare, YoungStemShare), youth);
-            shape.childStart = Mathf.Lerp(adult.childStart, YoungChildStart, youth) * (1f - OldChildStartDrop * old);
-            shape.childAngle = Mathf.Lerp(adult.childAngle, YoungChildAngle, youth) + OldChildAngle * old;
-            shape.crownWidth = Mathf.Lerp(adult.crownWidth, YoungCrownWidth, youth) * (1f + OldCrownWiden * old);
-            shape.rise = Mathf.Lerp(adult.rise, YoungRise, youth);
+            shape.childStart = Mathf.Lerp(adult.childStart, YoungChildStart, youth) * (1f - growth.oldCrownBaseDrop * old);
+            shape.childAngle = Mathf.Lerp(adult.childAngle, growth.youngChildAngle, youth) + OldChildAngle * old;
+            shape.crownWidth = Mathf.Lerp(adult.crownWidth, growth.youngCrownWidth, youth) * (1f + OldCrownWiden * old);
+            shape.rise = Mathf.Lerp(adult.rise, growth.youngRise, youth);
             shape.crooked = Mathf.Clamp01(adult.crooked * Mathf.Lerp(1f, YoungStraightness, youth) + OldCrooked * old);
             shape.stemLean = adult.stemLean * (1f - youth);
 
